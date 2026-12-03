@@ -131,14 +131,16 @@ function FreightTrackingScreen() {
       };
     }
 
-    const preOrderId = (loadResult.data as FreightLoad).pre_order_id;
-    const preOrderResult = preOrderId
-      ? await supabase.from('pre_orders').select('payment_status').eq('id', preOrderId).maybeSingle()
+    const currentUserId = authResult.data.user?.id ?? null;
+    const currentLoad = loadResult.data as FreightLoad;
+    const isSupplierActor = Boolean(currentUserId && currentLoad.supplier_id === currentUserId);
+    const preOrderResult = currentLoad.pre_order_id && isSupplierActor
+      ? await supabase.from('pre_orders').select('payment_status').eq('id', currentLoad.pre_order_id).maybeSingle()
       : { data: null, error: null };
     if (preOrderResult.error) throw preOrderResult.error;
 
-    setUserId(authResult.data.user?.id ?? null);
-    setLoad({ ...(loadResult.data as FreightLoad), payment_status: preOrderResult.data?.payment_status ?? null });
+    setUserId(currentUserId);
+    setLoad({ ...currentLoad, payment_status: preOrderResult.data?.payment_status ?? null });
     setLocations((locationResult.data ?? []) as TrackingLocation[]);
     setEvents((eventsResult.data ?? []) as FreightEvent[]);
     setSettlement(settlementResult.data as Settlement | null);
