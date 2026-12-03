@@ -23,6 +23,7 @@ import RoleGuard from '../components/RoleGuard';
 import ProcessingScreen from '../components/ProcessingScreen';
 import { supabase } from '../lib/supabase';
 import { FREIGHT_LOCATION_TASK } from '../lib/freightLocationTask';
+import { FreightDeliveryEvidenceModal } from '../components/FreightDeliveryEvidenceModal';
 
 // Mesma paleta do ProductCard
 const COLORS = {
@@ -71,11 +72,13 @@ interface FreightLoad {
   origin_lng?: number | null;
   destination_lat?: number | null;
   destination_lng?: number | null;
+  supplier_handover_confirmed_at?: string | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
   open: 'Disponível',
   accepted: 'Aceite',
+  at_pickup: 'No local de recolha',
   in_transit: 'Em trânsito',
   delivered: 'Entregue',
   cancelled: 'Cancelada',
@@ -84,6 +87,7 @@ const STATUS_LABEL: Record<string, string> = {
 const STATUS_STYLE: Record<string, { bg: string; fg: string }> = {
   open: { bg: COLORS.tint, fg: COLORS.primaryDark },
   accepted: { bg: COLORS.blueSoft, fg: COLORS.blue },
+  at_pickup: { bg: COLORS.goldSoft, fg: COLORS.gold },
   in_transit: { bg: COLORS.goldSoft, fg: COLORS.gold },
   delivered: { bg: COLORS.tint, fg: COLORS.primaryDark },
   cancelled: { bg: COLORS.dangerSoft, fg: COLORS.danger },
@@ -127,6 +131,7 @@ function CargasScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deliveryEvidenceLoadId, setDeliveryEvidenceLoadId] = useState<string | null>(null);
   const [tab, setTab] = useState<'disponiveis' | 'minhas'>('disponiveis');
   const activeLoad = loads.find(
     (load) => load.driver_id === userId && load.status === 'in_transit',
@@ -386,18 +391,30 @@ function CargasScreen() {
 
   const advance = async (load: FreightLoad) => {
     if (!requireAuth('actualizar a carga')) return;
-
-    setBusyId(load.id);
-    const { error } = await supabase.rpc('advance_freight_load', {
-      p_freight_load_id: load.id,
-    });
-    setBusyId(null);
-
-    if (error) {
-      Alert.alert('Erro', 'Não foi possível actualizar.');
+    if (load.status === 'in_transit') {
+      setDeliveryEvidenceLoadId(load.id);
       return;
     }
-    fetchLoads();
+    if (load.status === 'at_pickup' && !load.supplier_handover_confirmed_at) {
+      Alert.alert('A aguardar fornecedor', 'O fornecedor deve confirmar a entrega física da carga antes de iniciares o transporte.');
+      return;
+    }
+    const nextStatus = load.status === 'accepted' ? 'at_pickup' : load.status === 'at_pickup' ? 'in_transit' : null;
+    if (!nextStatus) return;
+
+    setBusyId(load.id);
+    try {
+      const { error } = await supabase.rpc('advance_freight_load_status', {
+        p_freight_load_id: load.id,
+        p_status: nextStatus,
+      });
+      if (error) throw error;
+      await fetchLoads();
+    } catch (error) {
+      Alert.alert('Não foi possível actualizar a carga', error instanceof Error ? error.message : 'Verifica o estado da operação.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const visible = loads.filter((l) =>
@@ -680,23 +697,29 @@ function CargasScreen() {
                       </Text>
                       {!tooHeavy && !capacityMissing && <Icon name="arrow-right" size={17} color="#FFFFFF" />}
                     </TouchableOpacity>
-                  ) : load.status === 'accepted' || load.status === 'in_transit' ? (
+                  ) : load.status === 'accepted' || load.status === 'at_pickup' || load.status === 'in_transit' ? (
                     <>
-                      <TouchableOpacity
-                        disabled={busyId === load.id}
-                        onPress={() => advance(load)}
-                        activeOpacity={0.85}
-                        style={[styles.actionBtn, styles.actionBtnOutline]}
-                      >
-                        <Icon
-                          name={load.status === 'accepted' ? 'navigation' : 'check-circle'}
-                          size={17}
-                          color={COLORS.primary}
-                        />
-                        <Text style={[styles.actionText, { color: COLORS.primary }]}>
-                          {busyId === load.id ? 'A atualizar…' : load.status === 'accepted' ? 'Confirmar recolha e iniciar' : 'Confirmar entrega ao comprador'}
-                        </Text>
-                      </TouchableOpacity>
+                      {load.status === 'at_pickup' && !load.supplier_handover_confirmed_at ? (
+                        <View style={{ padding: 11, borderRadius: 10, backgroundColor: COLORS.goldSoft }}>
+                          <Text style={{ color: COLORS.text, fontSize: 12, lineHeight: 17 }}>Chegaste ao ponto de recolha. Aguarda a confirmação do fornecedor antes de iniciar a viagem.</Text>
+                        </View>
+                      ) : (
+                        <TouchableOpacity
+                          disabled={busyId === load.id}
+                          onPress={() => advance(load)}
+                          activeOpacity={0.85}
+                          style={[styles.actionBtn, styles.actionBtnOutline]}
+                        >
+                          <Icon
+                            name={load.status === 'accepted' ? 'navigation' : load.status === 'in_transit' ? 'file-check' : 'check-circle'}
+                            size={17}
+                            color={COLORS.primary}
+                          />
+                          <Text style={[styles.actionText, { color: COLORS.primary }]}>
+                            {busyId === load.id ? 'A atualizar…' : load.status === 'accepted' ? 'Confirmar chegada à recolha' : load.status === 'at_pickup' ? 'Confirmar recepção e iniciar viagem' : 'Registar prova de entrega'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                       <TouchableOpacity
                         onPress={() => router.push({ pathname: '/rastreamento/[id]', params: { id: load.id } })}
                         style={styles.trackButton}
@@ -712,6 +735,18 @@ function CargasScreen() {
             })}
         </View>
       </ScrollView>
+      {deliveryEvidenceLoadId && userId && (
+        <FreightDeliveryEvidenceModal
+          freightLoadId={deliveryEvidenceLoadId}
+          driverId={userId}
+          onClose={() => setDeliveryEvidenceLoadId(null)}
+          onSuccess={() => {
+            setDeliveryEvidenceLoadId(null);
+            void fetchLoads();
+            Alert.alert('Entrega registada', 'A prova foi guardada. Aguarda a confirmação de recepção do comprador.');
+          }}
+        />
+      )}
       <MapViewer
         visible={routeLoad != null}
         coords={null}
