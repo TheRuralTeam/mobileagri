@@ -12,6 +12,8 @@ import { supabase } from '../../lib/supabase';
 
 type FreightLoad = {
   id: string;
+  pre_order_id: string | null;
+  payment_status?: string | null;
   product_name: string;
   status: string;
   driver_id: string | null;
@@ -101,8 +103,14 @@ function FreightTrackingScreen() {
     if (eventsResult.error) throw eventsResult.error;
     if (settlementResult.error) throw settlementResult.error;
 
+    const preOrderId = (loadResult.data as FreightLoad).pre_order_id;
+    const preOrderResult = preOrderId
+      ? await supabase.from('pre_orders').select('payment_status').eq('id', preOrderId).maybeSingle()
+      : { data: null, error: null };
+    if (preOrderResult.error) throw preOrderResult.error;
+
     setUserId(authResult.data.user?.id ?? null);
-    setLoad(loadResult.data as FreightLoad);
+    setLoad({ ...(loadResult.data as FreightLoad), payment_status: preOrderResult.data?.payment_status ?? null });
     setLocations((locationResult.data ?? []) as TrackingLocation[]);
     setEvents((eventsResult.data ?? []) as FreightEvent[]);
     setSettlement(settlementResult.data as Settlement | null);
@@ -146,7 +154,7 @@ function FreightTrackingScreen() {
     }
   };
 
-  const confirm = async (rpc: 'confirm_freight_handover' | 'confirm_freight_receipt', success: string) => {
+  const confirm = async (rpc: 'confirm_supplier_handover' | 'confirm_freight_receipt', success: string) => {
     if (!loadId) return;
     setBusy(true);
     try {
@@ -259,10 +267,13 @@ function FreightTrackingScreen() {
               <Confirmation label="Motorista recolheu e iniciou o transporte" confirmed={!!load.driver_pickup_confirmed_at} />
               <Confirmation label="Motorista confirmou a entrega" confirmed={!!load.driver_delivery_confirmed_at} />
               <Confirmation label="Comprador confirmou a receção" confirmed={!!load.buyer_receipt_confirmed_at} />
-              {isSupplier && !load.supplier_handover_confirmed_at && ['accepted', 'in_transit', 'delivered'].includes(load.status) && (
-                <TouchableOpacity disabled={busy} style={styles.primaryButton} onPress={() => confirm('confirm_freight_handover', 'A entrega da carga ao motorista foi confirmada.')} activeOpacity={0.85}>
+              {isSupplier && !load.supplier_handover_confirmed_at && load.status === 'at_pickup' && load.payment_status === 'paid' && (
+                <TouchableOpacity disabled={busy} style={styles.primaryButton} onPress={() => confirm('confirm_supplier_handover', 'A entrega física da carga ao motorista foi confirmada.')} activeOpacity={0.85}>
                   <Text style={styles.primaryButtonText}>{busy ? 'A registar…' : 'Confirmar entrega ao motorista'}</Text>
                 </TouchableOpacity>
+              )}
+              {isSupplier && !load.supplier_handover_confirmed_at && load.status === 'at_pickup' && load.payment_status !== 'paid' && (
+                <Text style={styles.hint}>A confirmação da recolha só fica disponível depois de a AgriLink confirmar o pagamento.</Text>
               )}
               {isBuyer && !load.buyer_receipt_confirmed_at && load.status === 'delivered' && (
                 <TouchableOpacity disabled={busy} style={styles.primaryButton} onPress={() => confirm('confirm_freight_receipt', 'A receção da carga foi confirmada.')} activeOpacity={0.85}>
@@ -290,13 +301,13 @@ function FreightTrackingScreen() {
             <View style={styles.paymentCard}>
               <Text style={styles.sectionTitle}>Liquidação do frete</Text>
               <Text style={styles.hint}>
-                A liquidação fica pendente até às confirmações do fornecedor, motorista e comprador. A comissão AgriLink é 8% do frete; 92% destinam-se ao motorista.
+                A liquidação fica pendente até às confirmações do fornecedor, motorista e comprador. Os montantes apresentados são os registados no ledger financeiro desta operação.
               </Text>
               {settlement ? (
                 <View style={styles.amounts}>
                   <Amount label="Valor do frete" amount={settlement.gross_amount} currency={settlement.currency} />
-                  <Amount label="Comissão AgriLink (8%)" amount={settlement.agrilink_commission} currency={settlement.currency} />
-                  <Amount label="Valor do motorista (92%)" amount={settlement.driver_amount} currency={settlement.currency} />
+                  <Amount label="Comissão AgriLink" amount={settlement.agrilink_commission} currency={settlement.currency} />
+                  <Amount label="Valor do motorista" amount={settlement.driver_amount} currency={settlement.currency} />
                   <Text style={styles.settlementPending}>
                     {settlement.status === 'paid' ? 'Pagamento registado' : 'A aguardar liquidação manual pela AgriLink'}
                   </Text>
@@ -304,7 +315,7 @@ function FreightTrackingScreen() {
               ) : (
                 <Text style={styles.waitingLocationText}>
                   {load.offered_price != null
-                    ? `Estimativa: ${formatMoney(load.offered_price * 0.08, load.currency ?? 'Kz')} de comissão e ${formatMoney(load.offered_price * 0.92, load.currency ?? 'Kz')} para o motorista, após todas as confirmações.`
+                    ? 'Preço do frete registado. A comissão e o valor líquido serão apresentados conforme o snapshot financeiro da operação.'
                     : 'O valor será calculado quando o frete tiver um preço definido e todas as confirmações forem registadas.'}
                 </Text>
               )}
