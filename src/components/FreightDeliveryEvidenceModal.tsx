@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import * as ImagePicker from 'expo-image-picker'
+import * as Crypto from 'expo-crypto'
 import * as Location from 'expo-location'
 import {
   ActivityIndicator,
@@ -77,7 +78,7 @@ async function uploadAsset(
   if (blob.size > MAX_FILE_SIZE) throw new Error('Cada imagem deve ter no máximo 8 MB.')
 
   const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg'
-  const path = `${freightLoadId}/${driverId}/${crypto.randomUUID()}-${kind}.${extension}`
+  const path = `${freightLoadId}/${driverId}/${Crypto.randomUUID()}-${kind}.${extension}`
   const { error } = await supabase.storage
     .from('freight-delivery-evidence')
     .upload(path, blob, { contentType: mimeType, upsert: false })
