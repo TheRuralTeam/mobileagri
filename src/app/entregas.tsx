@@ -711,7 +711,7 @@ function CargasScreen() {
                           style={[styles.actionBtn, styles.actionBtnOutline]}
                         >
                           <Icon
-                            name={load.status === 'accepted' ? 'navigation' : load.status === 'in_transit' ? 'file-check' : 'check-circle'}
+                            name={load.status === 'accepted' ? 'navigation' : load.status === 'in_transit' ? 'check-circle' : 'check-circle'}
                             size={17}
                             color={COLORS.primary}
                           />
