@@ -24,6 +24,7 @@ import ProcessingScreen from '../components/ProcessingScreen';
 import { supabase } from '../lib/supabase';
 import { FREIGHT_LOCATION_TASK } from '../lib/freightLocationTask';
 import { FreightDeliveryEvidenceModal } from '../components/FreightDeliveryEvidenceModal';
+import DriverVehicleAcceptanceModal, { databaseToday, getVehicleIssue, type DriverVehicleOption } from '../components/DriverVehicleAcceptanceModal';
 
 // Mesma paleta do ProductCard
 const COLORS = {
@@ -119,7 +120,12 @@ function CargasScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [userId, setUserId] = useState<string | null>(null);
-  const [capacity, setCapacity] = useState<number | null>(null);
+  const [driverVehicles, setDriverVehicles] = useState<DriverVehicleOption[]>([]);
+  const [driverLicenseReady, setDriverLicenseReady] = useState(false);
+  const [vehicleSelectionLoad, setVehicleSelectionLoad] = useState<FreightLoad | null>(null);
+  const [selectedVehicleId, setSelectedVehicleId] = useState('');
+  const [commitmentAccepted, setCommitmentAccepted] = useState(false);
+  const today = useMemo(databaseToday, []);
   const [loads, setLoads] = useState<FreightLoad[]>([]);
   const [driverLocation, setDriverLocation] = useState<MapViewerCoords | null>(null);
   const [routeLoad, setRouteLoad] = useState<FreightLoad | null>(null);
@@ -133,8 +139,8 @@ function CargasScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deliveryEvidenceLoadId, setDeliveryEvidenceLoadId] = useState<string | null>(null);
   const [tab, setTab] = useState<'disponiveis' | 'minhas'>('disponiveis');
-  const activeLoad = loads.find(
-    (load) => load.driver_id === userId && load.status === 'in_transit',
+  const activeLoads = loads.filter(
+    (load) => load.driver_id === userId && ['accepted', 'at_pickup', 'in_transit'].includes(load.status),
   );
   const activeTrackingLoadIds = useMemo(
     () => loads
@@ -187,26 +193,52 @@ function CargasScreen() {
     setTrackingPublishError(null);
   }, [activeTrackingLoadIds, userId]);
 
+  const loadDriverResources = useCallback(async (driverId: string) => {
+    const [vehiclesResult, licenseResult] = await Promise.all([
+      supabase
+        .from('driver_vehicles')
+        .select('id,vehicle_type,make,model,plate_number,color,capacity_kg,is_active,verification_status,brakes_ok,tires_ok,lights_ok,body_condition,maintenance_valid_until,inspection_valid_until,insurance_valid_until,created_at')
+        .eq('driver_id', driverId)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('driver_licenses')
+        .select('issued_at,expires_at,verification_status')
+        .eq('driver_id', driverId)
+        .maybeSingle(),
+    ]);
+
+    if (vehiclesResult.error) {
+      console.warn('Não foi possível carregar os veículos do motorista:', vehiclesResult.error);
+      setDriverVehicles([]);
+    } else {
+      setDriverVehicles((vehiclesResult.data ?? []) as DriverVehicleOption[]);
+    }
+
+    if (licenseResult.error) {
+      console.warn('Não foi possível validar a carta de condução:', licenseResult.error);
+      setDriverLicenseReady(false);
+    } else {
+      const license = licenseResult.data;
+      setDriverLicenseReady(Boolean(
+        license &&
+        license.verification_status !== 'rejected' &&
+        license.issued_at <= today &&
+        license.expires_at >= today
+      ));
+    }
+  }, [today]);
+
   const bootstrap = useCallback(async () => {
     const {
       data: { user },
     } = await supabase.auth.getUser();
     setUserId(user?.id ?? null);
 
-    if (user?.id) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('load_capacity_kg')
-        .eq('id', user.id)
-        .maybeSingle();
-      const rawCapacity = profile?.load_capacity_kg ?? user.user_metadata?.load_capacity_kg;
-      const parsedCapacity = Number(rawCapacity);
-      setCapacity(Number.isFinite(parsedCapacity) && parsedCapacity > 0 ? parsedCapacity : null);
-    }
+    if (user?.id) await loadDriverResources(user.id);
 
     await fetchLoads();
     setLoading(false);
-  }, [fetchLoads]);
+  }, [fetchLoads, loadDriverResources]);
 
   useEffect(() => {
     void Promise.resolve().then(bootstrap);
@@ -349,6 +381,7 @@ function CargasScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
+    if (userId) await loadDriverResources(userId);
     await fetchLoads();
     setRefreshing(false);
   };
@@ -361,32 +394,56 @@ function CargasScreen() {
     setLocationAttempt((attempt) => attempt + 1);
   };
 
-  const accept = async (load: FreightLoad) => {
+  const accept = (load: FreightLoad) => {
     if (!requireAuth('aceitar uma carga')) return;
-    if (capacity == null) {
-      Alert.alert('Capacidade em falta', 'O perfil não tem uma capacidade de carga válida. Atualiza os dados do motorista antes de aceitar fretes.');
-      return;
-    }
-    if (load.weight_kg > capacity) {
-      Alert.alert('Capacidade insuficiente', `Esta carga excede a sua capacidade (${capacity} kg).`);
-      return;
-    }
+    const eligibleVehicle = driverVehicles.find(
+      (vehicle) => !getVehicleIssue(vehicle, load.weight_kg, today),
+    );
+    setSelectedVehicleId(eligibleVehicle?.id ?? '');
+    setCommitmentAccepted(false);
+    setVehicleSelectionLoad(load);
+  };
+
+  const confirmAccept = async () => {
+    const load = vehicleSelectionLoad;
+    if (!load || !selectedVehicleId || !commitmentAccepted) return;
 
     setBusyId(load.id);
-    const { data, error } = await supabase.rpc('accept_freight_load', {
-      p_freight_load_id: load.id,
-    });
-    setBusyId(null);
+    try {
+      const { data, error } = await supabase.rpc('accept_freight_load', {
+        p_freight_load_id: load.id,
+        p_vehicle_id: selectedVehicleId,
+        p_driver_commitment_confirmed: true,
+      });
+      if (error) throw error;
+      if (!data) throw new Error('A carga já não está disponível. Actualize a lista.');
 
-    if (error || !data) {
-      Alert.alert(
-        'Não foi possível aceitar a carga',
-        error?.message || 'A carga pode já ter sido aceite. Atualize a lista e tente outra.',
-      );
-      return;
+      setVehicleSelectionLoad(null);
+      setSelectedVehicleId('');
+      setCommitmentAccepted(false);
+      await fetchLoads();
+      Alert.alert('Carga aceite', 'O compromisso foi registado. Boa viagem!');
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : '';
+      const message = rawMessage.includes('driving licence')
+        ? 'Registe ou actualize a carta de condução no seu perfil antes de aceitar cargas.'
+        : rawMessage.includes('vehicle')
+          ? 'Seleccione um veículo activo e com os documentos válidos.'
+          : rawMessage.includes('capacity')
+            ? 'O veículo seleccionado não tem capacidade suficiente para esta carga.'
+            : rawMessage.includes('safety')
+              ? 'O veículo não cumpre os requisitos mínimos de segurança.'
+              : rawMessage.includes('maintenance')
+                ? 'Actualize a validade da manutenção preventiva do veículo.'
+                : rawMessage.includes('inspection') || rawMessage.includes('insurance')
+                  ? 'A inspecção e o seguro do veículo têm de estar válidos.'
+                  : rawMessage.includes('no longer available')
+                    ? 'A carga já não está disponível. Actualize a lista.'
+                    : 'Não foi possível aceitar a carga. Verifique os dados e tente novamente.';
+      Alert.alert('Aceitação não concluída', message);
+    } finally {
+      setBusyId(null);
     }
-    Alert.alert('Carga aceite', 'Boa viagem!');
-    fetchLoads();
   };
 
   const advance = async (load: FreightLoad) => {
@@ -430,10 +487,19 @@ function CargasScreen() {
       })
     : visible;
 
-  const openCount = loads.filter(
-    (l) => l.status === 'open' && !l.driver_id && capacity != null && l.weight_kg <= capacity,
-  ).length;
+  const openCount = loads.filter((l) => l.status === 'open' && !l.driver_id).length;
   const mineCount = loads.filter((l) => l.driver_id && l.driver_id === userId).length;
+  const activeCommitmentCount = activeLoads.length;
+
+  const getLoadBlockReason = (load: FreightLoad) => {
+    if (!driverLicenseReady) return 'Registe ou actualize a carta de condução no seu perfil.';
+    if (driverVehicles.length === 0) return 'Registe um veículo activo no seu perfil.';
+    const hasCapacity = driverVehicles.some(
+      (vehicle) => vehicle.is_active && Number(vehicle.capacity_kg) >= load.weight_kg,
+    );
+    if (!hasCapacity) return 'Nenhum veículo registado tem capacidade suficiente para esta carga.';
+    return 'Nenhum veículo cumpre todos os requisitos de segurança e validade documental.';
+  };
 
   if (loading) return <ProcessingScreen />;
 
@@ -472,60 +538,77 @@ function CargasScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroTitle}>
-                {capacity
-                  ? `${new Intl.NumberFormat('pt-AO').format(capacity)} kg de capacidade`
-                  : 'Fretes disponíveis'}
+                {driverVehicles.length
+                  ? `${driverVehicles.length} ${driverVehicles.length === 1 ? 'veículo registado' : 'veículos registados'}`
+                  : 'Registe o seu veículo'}
               </Text>
               <Text style={styles.heroSub}>
-                {openCount} {openCount === 1 ? 'carga disponível' : 'cargas disponíveis'} agora
+                {openCount} {openCount === 1 ? 'carga disponível' : 'cargas disponíveis'} · {activeCommitmentCount} {activeCommitmentCount === 1 ? 'entrega activa' : 'entregas activas'}
               </Text>
             </View>
           </View>
 
-          {activeLoad && (
-            <View style={styles.activeTripCard}>
-              <View style={styles.activeTripHeading}>
-                <View style={styles.activeTripIcon}>
-                  <Icon name="navigation" size={18} color={COLORS.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.activeTripEyebrow}>TRANSPORTE EM CURSO</Text>
-                  <Text style={styles.activeTripTitle} numberOfLines={1}>{activeLoad.product_name}</Text>
-                </View>
-                <View style={styles.livePill}>
-                  <View style={styles.liveDot} />
-                  <Text style={styles.liveLabel}>
-                    {trackingPublishError ? 'GPS com erro' : backgroundTrackingEnabled ? 'GPS ativo em segundo plano' : locationStatus === 'ready' ? 'GPS ativo' : locationStatus === 'loading' ? 'A ligar GPS' : 'GPS pausado'}
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.activeTripRoute} numberOfLines={2}>
-                {activeLoad.origin_label} → {activeLoad.destination_label}
-              </Text>
-              {trackingPublishError && (
-                <Text style={styles.trackingError}>
-                  A localização não está a ser partilhada: {trackingPublishError}
-                </Text>
-              )}
-              {!backgroundTrackingEnabled && (
-                <TouchableOpacity
-                  style={styles.backgroundTrackingButton}
-                  onPress={enableBackgroundTracking}
-                  activeOpacity={0.85}
-                >
-                  <Icon name="pin" size={14} color={COLORS.primary} />
-                  <Text style={styles.backgroundTrackingText}>Ativar rastreio com a app minimizada</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                style={styles.trackButton}
-                onPress={() => router.push({ pathname: '/rastreamento/[id]', params: { id: activeLoad.id } })}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.trackButtonText}>Ver acompanhamento da carga</Text>
-                <Icon name="arrow-right" size={16} color={COLORS.primary} />
-              </TouchableOpacity>
-            </View>
+          {activeLoads.length > 0 && (
+            <>
+              <Text style={styles.activeTripsTitle}>Entregas sob a sua responsabilidade ({activeLoads.length})</Text>
+              {activeLoads.map((activeLoad) => {
+                const isInTransit = activeLoad.status === 'in_transit';
+                const gpsLabel = !isInTransit
+                  ? 'GPS inicia durante o trânsito'
+                  : trackingPublishError
+                    ? 'GPS com erro'
+                    : backgroundTrackingEnabled
+                      ? 'GPS activo em segundo plano'
+                      : locationStatus === 'ready'
+                        ? 'GPS activo'
+                        : locationStatus === 'loading'
+                          ? 'A ligar GPS'
+                          : 'GPS pausado';
+                return (
+                  <View key={activeLoad.id} style={styles.activeTripCard}>
+                    <View style={styles.activeTripHeading}>
+                      <View style={styles.activeTripIcon}>
+                        <Icon name="navigation" size={18} color={COLORS.primary} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.activeTripEyebrow}>{STATUS_LABEL[activeLoad.status] || 'ENTREGA ACTIVA'}</Text>
+                        <Text style={styles.activeTripTitle} numberOfLines={1}>{activeLoad.product_name}</Text>
+                      </View>
+                      <View style={styles.livePill}>
+                        <View style={styles.liveDot} />
+                        <Text style={styles.liveLabel}>{gpsLabel}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.activeTripRoute} numberOfLines={2}>
+                      {activeLoad.origin_label} → {activeLoad.destination_label}
+                    </Text>
+                    {isInTransit && trackingPublishError && (
+                      <Text style={styles.trackingError}>
+                        A localização não está a ser partilhada: {trackingPublishError}
+                      </Text>
+                    )}
+                    {isInTransit && !backgroundTrackingEnabled && (
+                      <TouchableOpacity
+                        style={styles.backgroundTrackingButton}
+                        onPress={enableBackgroundTracking}
+                        activeOpacity={0.85}
+                      >
+                        <Icon name="pin" size={14} color={COLORS.primary} />
+                        <Text style={styles.backgroundTrackingText}>Ativar rastreio com a app minimizada</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={styles.trackButton}
+                      onPress={() => router.push({ pathname: '/rastreamento/[id]', params: { id: activeLoad.id } })}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.trackButtonText}>Ver acompanhamento da carga</Text>
+                      <Icon name="arrow-right" size={16} color={COLORS.primary} />
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </>
           )}
 
           {locationStatus !== 'ready' && locationStatus !== 'loading' && (
@@ -585,8 +668,10 @@ function CargasScreen() {
 
           {!loading &&
             visibleLoads.map((load) => {
-              const capacityMissing = capacity == null;
-              const tooHeavy = capacity != null && load.weight_kg > capacity;
+              const acceptanceBlockReason = getLoadBlockReason(load);
+              const hasEligibleVehicle = driverVehicles.some(
+                (vehicle) => !getVehicleIssue(vehicle, load.weight_kg, today),
+              );
               const origin = toCoords(load.origin_lat, load.origin_lng);
               const destination = toCoords(load.destination_lat, load.destination_lng);
               const route = origin && destination ? { origin, destination } : null;
@@ -658,9 +743,9 @@ function CargasScreen() {
                         <Text style={styles.chipText}>≈ {distanceToOrigin.toFixed(1)} km da origem</Text>
                       </View>
                     )}
-                    <View style={[styles.chip, tooHeavy && { backgroundColor: COLORS.goldSoft }]}>
-                      <Icon name="layers" size={14} color={tooHeavy ? COLORS.gold : COLORS.muted} />
-                      <Text style={[styles.chipText, tooHeavy && { color: COLORS.gold }]}>
+                    <View style={[styles.chip, !hasEligibleVehicle && { backgroundColor: COLORS.goldSoft }]}>
+                      <Icon name="layers" size={14} color={!hasEligibleVehicle ? COLORS.gold : COLORS.muted} />
+                      <Text style={[styles.chipText, !hasEligibleVehicle && { color: COLORS.gold }]}>
                         {new Intl.NumberFormat('pt-AO').format(load.weight_kg)} kg
                       </Text>
                     </View>
@@ -674,12 +759,10 @@ function CargasScreen() {
                     )}
                   </View>
 
-                  {(capacityMissing || tooHeavy) && (
+                  {tab === 'disponiveis' && acceptanceBlockReason && (
                     <View style={styles.warnBox}>
                       <Icon name="alert-circle" size={15} color={COLORS.gold} />
-                      <Text style={styles.warnText}>
-                        {capacityMissing ? 'Defina a capacidade do veículo para aceitar esta carga.' : 'Acima da sua capacidade de carga.'}
-                      </Text>
+                      <Text style={styles.warnText}>{acceptanceBlockReason}</Text>
                     </View>
                   )}
 
@@ -687,15 +770,15 @@ function CargasScreen() {
 
                   {tab === 'disponiveis' ? (
                     <TouchableOpacity
-                      disabled={busyId === load.id || tooHeavy || capacityMissing}
+                      disabled={busyId === load.id}
                       onPress={() => accept(load)}
                       activeOpacity={0.85}
-                      style={[styles.actionBtn, (tooHeavy || capacityMissing) && styles.actionBtnDisabled]}
+                      style={[styles.actionBtn, busyId === load.id && styles.actionBtnDisabled]}
                     >
-                      <Text style={[styles.actionText, (tooHeavy || capacityMissing) && { color: COLORS.muted }]}>
-                        {capacityMissing ? 'Capacidade em falta' : tooHeavy ? 'Capacidade insuficiente' : busyId === load.id ? 'A aceitar…' : 'Aceitar carga'}
+                      <Text style={styles.actionText}>
+                        {busyId === load.id ? 'A aceitar…' : 'Verificar veículo e aceitar'}
                       </Text>
-                      {!tooHeavy && !capacityMissing && <Icon name="arrow-right" size={17} color="#FFFFFF" />}
+                      <Icon name="arrow-right" size={17} color="#FFFFFF" />
                     </TouchableOpacity>
                   ) : load.status === 'accepted' || load.status === 'at_pickup' || load.status === 'in_transit' ? (
                     <>
@@ -747,6 +830,26 @@ function CargasScreen() {
           }}
         />
       )}
+      <DriverVehicleAcceptanceModal
+        visible={vehicleSelectionLoad != null}
+        loadWeightKg={vehicleSelectionLoad?.weight_kg ?? 0}
+        activeCommitments={activeCommitmentCount}
+        licenseReady={driverLicenseReady}
+        vehicles={driverVehicles}
+        selectedVehicleId={selectedVehicleId}
+        commitmentAccepted={commitmentAccepted}
+        submitting={Boolean(vehicleSelectionLoad && busyId === vehicleSelectionLoad.id)}
+        onSelectVehicle={setSelectedVehicleId}
+        onCommitmentChange={setCommitmentAccepted}
+        onConfirm={() => { void confirmAccept(); }}
+        onClose={() => {
+          if (busyId == null) {
+            setVehicleSelectionLoad(null);
+            setSelectedVehicleId('');
+            setCommitmentAccepted(false);
+          }
+        }}
+      />
       <MapViewer
         visible={routeLoad != null}
         coords={null}
@@ -812,6 +915,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     ...SHADOW_FLAT,
   },
+  activeTripsTitle: { color: COLORS.text, fontSize: 13, fontWeight: '900' },
   activeTripHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   activeTripIcon: {
     width: 38,
