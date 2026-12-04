@@ -41,7 +41,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: npx expo export --platform android --output-dir /tmp/agrilink-mobile-export
       - name: Lint core mobile integration files
-        run: npx eslint src/app/entregas.tsx 'src/app/rastreamento/[id].tsx' src/components/FreightDeliveryEvidenceModal.tsx src/lib/supabase.ts src/app/_layout.tsx
+        run: npx eslint src/app/entregas.tsx 'src/app/rastreamento/[id].tsx' src/components/FreightDeliveryEvidenceModal.tsx src/components/UserConnectionsSummary.tsx src/lib/supabase.ts src/app/_layout.tsx
 
   baseline-health:
     name: Existing mobile quality debt (release advisory)
