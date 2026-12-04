@@ -22,7 +22,7 @@ The remaining findings are transitive through the Expo SDK dependency tree:
 - `minimatch` through `@expo/fingerprint` reports a suggested `expo@52.0.49` downgrade.
 - Do not apply `--force`: either recommendation would break the current SDK 57 dependency line. Track these for a planned, tested SDK 58 upgrade.
 
-The SDK 57 patch alignment was applied by `npx expo install --fix`; `expo install --check` then reported dependencies up to date. The lockfile and package manifest update is commit `2acac0d4715fe806167056ce4b43c1e7bcbc528c`. Final CI verification after the latest source/config changes is still required.
+The SDK 57 patch alignment was applied by `npx expo install --fix`; `expo install --check` then reported dependencies up to date. The lockfile and package manifest update is commit `2acac0d4715fe806167056ce4b43c1e7bcbc528c`. The latest remediation run `47327141630` passed with 6 remaining advisories (3 moderate, 3 high, 0 critical).
 
 ## Functional integration gaps
 
@@ -47,12 +47,14 @@ The mobile repository contains its own Supabase migration `20261012150000_freigh
 The existing full-repository ESLint baseline reported 153 errors and 41 warnings. The current workflow treats this as advisory debt (`continue-on-error`); it must be reduced by domain and changed to a release gate once the baseline is remediated.
 
 The following are separate validation levels and must not be conflated:
-1. TypeScript + targeted lint.
-2. Expo dependency compatibility.
-3. Android JS bundle export.
-4. EAS development/preview build and physical-device verification.
-5. Authenticated integration tests against a non-production Supabase project.
-6. End-to-end delivery, offline GPS and financial reconciliation tests.
+1. TypeScript + targeted lint — passed in run `47327151266`.
+2. Expo dependency compatibility — passed in run `47327151266`.
+3. Android JS bundle export — passed in run `47327151266` (static bundle, not a signed APK/AAB).
+4. EAS development/preview build and physical-device verification — not yet run.
+5. Authenticated integration tests against a non-production Supabase project — not yet run.
+6. End-to-end delivery, offline GPS and financial reconciliation tests — not yet run.
+
+The same run reports the existing full-repository ESLint baseline as failed (153 errors and 41 warnings). This is currently advisory/continue-on-error and remains a release-quality debt item.
 
 A passing typecheck does not certify payment, GPS, authorization or production readiness.
 
