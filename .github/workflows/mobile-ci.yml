@@ -32,8 +32,8 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
 
-      - name: Lint changed freight workflow files
-        run: npx eslint src/app/entregas.tsx 'src/app/rastreamento/[id].tsx' src/components/FreightDeliveryEvidenceModal.tsx
+      - name: Lint core mobile integration files
+        run: npx eslint src/lib/supabase.ts src/app/_layout.tsx
 
   baseline-health:
     name: Existing mobile quality debt (release advisory)
