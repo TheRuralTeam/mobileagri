@@ -95,6 +95,7 @@ export default function DriverVehicleAcceptanceModal({
   onClose,
 }: Props) {
   const today = useMemo(() => databaseToday(), []);
+  const hasEligibleVehicle = vehicles.some((vehicle) => !getVehicleIssue(vehicle, loadWeightKg, today));
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === selectedVehicleId) ?? null;
   const selectedIssue = selectedVehicle ? getVehicleIssue(selectedVehicle, loadWeightKg, today) : 'Seleccione um veículo';
   const canConfirm = licenseReady && Boolean(selectedVehicle) && !selectedIssue && commitmentAccepted && !submitting;
@@ -117,7 +118,7 @@ export default function DriverVehicleAcceptanceModal({
             </Pressable>
           </View>
 
-          {(!licenseReady || vehicles.length === 0) && (
+          {(!licenseReady || vehicles.length === 0 || !hasEligibleVehicle) && (
             <Pressable accessibilityRole="link" onPress={onOpenWeb} style={styles.webProfileButton}>
               <Text style={styles.webProfileButtonText}>Completar perfil na versão web</Text>
             </Pressable>
