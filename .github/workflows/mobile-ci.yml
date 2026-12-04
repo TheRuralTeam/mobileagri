@@ -32,6 +32,13 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
 
+      - name: Expo SDK dependency compatibility
+        run: npm run check:expo-deps
+      - name: Android production bundle (static validation)
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+        run: npx expo export --platform android --output-dir /tmp/agrilink-mobile-export
       - name: Lint core mobile integration files
         run: npx eslint src/lib/supabase.ts src/app/_layout.tsx
 
