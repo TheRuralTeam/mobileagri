@@ -1,0 +1,51 @@
+name: Mobile dependency remediation
+
+on:
+  push:
+    branches:
+      - 'chore/mobile-repo-hygiene-20261204'
+
+permissions:
+  contents: write
+
+jobs:
+  audit-and-remediate:
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(deps):') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install baseline
+        run: npm ci
+      - name: Apply non-breaking dependency security fixes
+        run: npm audit fix
+      - name: Report remaining vulnerabilities
+        run: |
+          npm audit --json > /tmp/mobile-audit.json || true
+          node - <<'NODE'
+          const report = require('/tmp/mobile-audit.json')
+          const counts = report.metadata?.vulnerabilities ?? {}
+          console.log(JSON.stringify(counts, null, 2))
+          if ((counts.critical ?? 0) > 0) process.exitCode = 1
+          NODE
+      - name: Validate Expo SDK compatibility
+        run: npm run check:expo-deps
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Commit lockfile-only remediation
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "No compatible lockfile changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "chore(deps): apply compatible security updates"
+          git push origin HEAD:${{ github.ref_name }}
