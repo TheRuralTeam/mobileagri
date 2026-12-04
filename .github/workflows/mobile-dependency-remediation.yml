@@ -5,6 +5,10 @@ on:
     branches:
       - 'fix/freight-state-machine-parity-20261204'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
