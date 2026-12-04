@@ -30,20 +30,21 @@ export default function UserConnectionsSummary({
   const loadConnections = useCallback(async () => {
     if (!enabled || !userId) return;
 
-    const { data: connections, count: connectionCount, error } = await supabase
-      .from("user_connections")
-      .select("connected_user_id", { count: "exact" })
-      .eq("viewer_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(5);
+    const { data: summaries, error } = await supabase.rpc(
+      "get_public_user_connection_summary",
+      { p_viewer_id: userId },
+    );
 
     if (error) {
       console.warn("[UserConnectionsSummary] Não foi possível carregar as ligações:", error);
       return;
     }
 
-    const connectedIds = (connections ?? []).map((connection) => connection.connected_user_id);
-    setCount(connectionCount ?? connectedIds.length);
+    const summary = Array.isArray(summaries) ? summaries[0] : summaries;
+    const connectedIds = Array.isArray(summary?.connected_user_ids)
+      ? summary.connected_user_ids
+      : [];
+    setCount(Number(summary?.connection_count ?? connectedIds.length));
     if (connectedIds.length === 0) {
       setProfiles([]);
       return;
