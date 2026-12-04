@@ -41,8 +41,8 @@ export default function UserConnectionsSummary({
     }
 
     const summary = Array.isArray(summaries) ? summaries[0] : summaries;
-    const connectedIds = Array.isArray(summary?.connected_user_ids)
-      ? summary.connected_user_ids
+    const connectedIds: string[] = Array.isArray(summary?.connected_user_ids)
+      ? summary.connected_user_ids.filter((id: unknown): id is string => typeof id === "string")
       : [];
     setCount(Number(summary?.connection_count ?? connectedIds.length));
     if (connectedIds.length === 0) {
@@ -60,10 +60,10 @@ export default function UserConnectionsSummary({
       return;
     }
 
-    const profilesById = new Map((data ?? []).map((profile) => [profile.id, profile]));
+    const profilesById = new Map((data ?? []).map((profile: ConnectionProfile) => [profile.id, profile]));
     setProfiles(
       connectedIds
-        .map((connectedId) => profilesById.get(connectedId))
+        .map((connectedId: string) => profilesById.get(connectedId))
         .filter((profile): profile is ConnectionProfile => !!profile),
     );
   }, [enabled, userId]);
