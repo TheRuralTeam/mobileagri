@@ -55,7 +55,7 @@ const COLORS = {
   dangerBg: '#FBEAE6',
 };
 
-function angolaToday() {
+export function databaseToday() {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Luanda',
     year: 'numeric',
@@ -64,7 +64,7 @@ function angolaToday() {
   }).format(new Date());
 }
 
-function getVehicleIssue(vehicle: DriverVehicleOption, loadWeightKg: number, today: string) {
+export function getVehicleIssue(vehicle: DriverVehicleOption, loadWeightKg: number, today: string) {
   if (!vehicle.is_active) return 'Veículo inactivo';
   if (vehicle.verification_status === 'rejected') return 'Registo do veículo rejeitado';
   if (!Number.isFinite(Number(vehicle.capacity_kg)) || Number(vehicle.capacity_kg) <= 0) return 'Capacidade inválida';
@@ -92,7 +92,7 @@ export default function DriverVehicleAcceptanceModal({
   onConfirm,
   onClose,
 }: Props) {
-  const today = useMemo(angolaToday, []);
+  const today = useMemo(databaseToday, []);
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === selectedVehicleId) ?? null;
   const selectedIssue = selectedVehicle ? getVehicleIssue(selectedVehicle, loadWeightKg, today) : 'Seleccione um veículo';
   const canConfirm = licenseReady && Boolean(selectedVehicle) && !selectedIssue && commitmentAccepted && !submitting;
