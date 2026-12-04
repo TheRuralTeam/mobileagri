@@ -41,3 +41,12 @@ example
 # generated native folders
 /ios
 /android
+
+# Local environment configuration (never commit real .env files)
+.env
+.env.*
+!.env.example
+.env*.local
+
+# Supabase CLI machine-specific metadata
+supabase/.temp/
