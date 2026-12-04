@@ -85,3 +85,30 @@ Combined freight + security branch run `47330466644` passed:
 - Targeted ESLint on freight workflow, tracking, evidence and connection summary components
 
 The full-repository ESLint advisory job still reports 153 errors and 41 warnings. It does not block this CI run, but remains release debt. No signed EAS build or physical-device test has been run.
+
+
+## Driver acceptance parity
+
+The mobile acceptance flow now matches the live web/backend contract:
+- Reads the driver's own `driver_vehicles` and `driver_licenses` records.
+- Checks load capacity, brakes, tyres, lights, body condition, maintenance, inspection, insurance and licence dates before enabling confirmation.
+- Requires explicit commitment confirmation and sends all three required RPC arguments: `p_freight_load_id`, `p_vehicle_id`, `p_driver_commitment_confirmed`.
+- Preserves the current server rule: `pending_review` is allowed while valid and not rejected; the mobile client does not invent an approval-only gate.
+- Shows every accepted, at-pickup and in-transit load rather than only the first active load, and lists backend-available statuses `available`, `open` and `agendado`.
+- If the driver has no eligible vehicle or valid licence, offers a direct link to AgriLink Web to complete the profile. Mobile vehicle registration itself is not yet implemented.
+
+The web's separate quote workflow (`submit_freight_quote`, including route calculation and price method) is not yet implemented in mobile. Loads requiring a driver quote must continue through the web until that workflow is ported.
+
+## Tracking limitation
+
+The background task is correctly defined at module scope and imported by the app root; Android foreground-service and iOS background-location configuration are present. It currently publishes GPS samples directly to the RPC without a durable offline queue, device sample timestamp or accuracy value. A failed network request can lose a sample. The tracking screen shows the last update timestamp, but there is no explicit stale/offline indicator. A signed EAS build and real Android/iOS device tests are still required; static export does not certify native background behavior.
+
+## Latest mobile validation
+
+Run [47334112485](https://github.com/TheRuralTeam/mobileagri/actions/runs/47334112485) passed:
+- TypeScript
+- Expo SDK dependency compatibility
+- Android production static bundle export
+- Targeted ESLint for the core freight integration
+
+The full-repository lint advisory remains failing at the existing baseline (153 errors / 41 warnings). Dependency audit findings are reported separately; no physical-device/EAS build has been completed.
