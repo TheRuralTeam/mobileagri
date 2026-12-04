@@ -68,3 +68,20 @@ A passing typecheck does not certify payment, GPS, authorization or production r
 ## Release decision
 
 **Not certified for production release yet.** Payment contract parity, offline GPS durability, schema/migration ownership, full lint debt, remaining transitive advisories and physical-device verification remain open. This branch is a candidate for review; it is not merged into `main`.
+
+
+## Additional privacy and integration corrections
+
+- The production `user_connections` RLS policy is currently owner-only. The unregistered mobile migration `20261012145000_public_user_connection_summaries.sql` would have replaced it with `USING (true)`, exposing every raw connection edge to every authenticated user. That policy was not present in production, so this was a potential regression, not a confirmed production exposure.
+- Replaced the broad policy with owner-only row access and added `get_public_user_connection_summary(uuid)`, which exposes only a total count and at most five profile IDs. `UserConnectionsSummary` now calls that RPC; the web migration is canonical and the mobile copy is kept aligned.
+- The mobile main branch called `advance_freight_load`, a server-only function not executable by `authenticated`. The integration branch calls `advance_freight_load_status` with explicit state transitions and keeps delivery evidence as a separate step.
+
+## Combined branch CI
+
+Combined freight + security branch run `47330466644` passed:
+- TypeScript typecheck
+- Expo SDK dependency compatibility
+- Android static JS bundle export
+- Targeted ESLint on freight workflow, tracking, evidence and connection summary components
+
+The full-repository ESLint advisory job still reports 153 errors and 41 warnings. It does not block this CI run, but remains release debt. No signed EAS build or physical-device test has been run.
