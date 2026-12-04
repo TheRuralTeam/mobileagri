@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - 'fix/freight-state-machine-parity-20261204'
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/mobile-dependency-remediation.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
