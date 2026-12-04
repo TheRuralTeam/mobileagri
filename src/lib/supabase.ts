@@ -4,7 +4,14 @@ import { Platform } from 'react-native';
 import 'react-native-url-polyfill/auto';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
+// Prefer the current publishable key; retain the legacy anon key as a migration fallback.
+const supabaseClientKey =
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseClientKey) {
+  throw new Error('Missing EXPO_PUBLIC_SUPABASE_URL or a public Supabase client key.');
+}
 
 const webStorage = {
   getItem: async (key: string) => {
