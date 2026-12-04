@@ -1,0 +1,66 @@
+name: Mobile CI
+
+on:
+  push:
+    branches:
+      - 'fix/**'
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Freight workflow — TypeScript and targeted lint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+
+      - name: Use Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Lint changed freight workflow files
+        run: npx eslint src/app/entregas.tsx 'src/app/rastreamento/[id].tsx' src/components/FreightDeliveryEvidenceModal.tsx
+
+  baseline-health:
+    name: Existing mobile quality debt (release advisory)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+
+      - name: Use Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Report dependency vulnerabilities
+        run: |
+          npm audit --json > /tmp/mobile-npm-audit.json || true
+          node -e 'const a=require("/tmp/mobile-npm-audit.json"); const v=a.vulnerabilities||{}; console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities,packages:Object.entries(v).map(([name,x])=>({name,severity:x.severity,range:x.range,fixAvailable:x.fixAvailable}))},null,2))'
+
+      - name: Full repository ESLint baseline
+        run: npm run lint
+
+      - name: Expo SDK dependency compatibility
+        run: npm run check:expo-deps
