@@ -39,6 +39,7 @@ type Props = {
   onSelectVehicle: (id: string) => void;
   onCommitmentChange: (accepted: boolean) => void;
   onConfirm: () => void;
+  onOpenWeb: () => void;
   onClose: () => void;
 };
 
@@ -90,6 +91,7 @@ export default function DriverVehicleAcceptanceModal({
   onSelectVehicle,
   onCommitmentChange,
   onConfirm,
+  onOpenWeb,
   onClose,
 }: Props) {
   const today = useMemo(databaseToday, []);
@@ -114,6 +116,12 @@ export default function DriverVehicleAcceptanceModal({
               <Text style={styles.closeText}>×</Text>
             </Pressable>
           </View>
+
+          {(!licenseReady || vehicles.length === 0) && (
+            <Pressable accessibilityRole="link" onPress={onOpenWeb} style={styles.webProfileButton}>
+              <Text style={styles.webProfileButtonText}>Completar perfil na versão web</Text>
+            </Pressable>
+          )}
 
           {!licenseReady && (
             <View style={[styles.notice, styles.noticeDanger]}>
@@ -210,6 +218,8 @@ const styles = StyleSheet.create({
   subtitle: { color: COLORS.muted, fontSize: 11, lineHeight: 16, marginTop: 5 },
   close: { width: 34, height: 34, borderRadius: 17, backgroundColor: COLORS.background, alignItems: 'center', justifyContent: 'center' },
   closeText: { color: COLORS.muted, fontSize: 23, lineHeight: 25 },
+  webProfileButton: { alignSelf: 'flex-start', paddingVertical: 8, paddingHorizontal: 11, borderRadius: 9, backgroundColor: '#EAF4EC', marginBottom: 10 },
+  webProfileButtonText: { color: COLORS.primary, fontSize: 10.5, fontWeight: '900' },
   notice: { padding: 11, borderRadius: 12, marginBottom: 10 },
   noticeDanger: { backgroundColor: COLORS.dangerBg },
   noticeWarning: { backgroundColor: COLORS.warningBg },
