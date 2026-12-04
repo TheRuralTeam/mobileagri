@@ -66,6 +66,7 @@ interface FreightLoad {
   currency: string;
   status: string;
   driver_id: string | null;
+  created_by?: string | null;
   supplier_id?: string | null;
   buyer_id?: string | null;
   notes: string | null;
@@ -77,7 +78,9 @@ interface FreightLoad {
 }
 
 const STATUS_LABEL: Record<string, string> = {
+  available: 'Disponível',
   open: 'Disponível',
+  agendado: 'Agendada',
   accepted: 'Aceite',
   at_pickup: 'No local de recolha',
   in_transit: 'Em trânsito',
@@ -86,7 +89,9 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const STATUS_STYLE: Record<string, { bg: string; fg: string }> = {
+  available: { bg: COLORS.tint, fg: COLORS.primaryDark },
   open: { bg: COLORS.tint, fg: COLORS.primaryDark },
+  agendado: { bg: COLORS.blueSoft, fg: COLORS.blue },
   accepted: { bg: COLORS.blueSoft, fg: COLORS.blue },
   at_pickup: { bg: COLORS.goldSoft, fg: COLORS.gold },
   in_transit: { bg: COLORS.goldSoft, fg: COLORS.gold },
@@ -474,8 +479,12 @@ function CargasScreen() {
     }
   };
 
-  const visible = loads.filter((l) =>
-    tab === 'minhas' ? l.driver_id === userId : l.status === 'open' && !l.driver_id
+  const visible = loads.filter((load) =>
+    tab === 'minhas'
+      ? load.driver_id === userId || load.created_by === userId
+      : ['available', 'open', 'agendado'].includes(load.status) &&
+        !load.driver_id &&
+        load.created_by !== userId
   );
   const visibleLoads = driverLocation
     ? [...visible].sort((a, b) => {
@@ -487,7 +496,11 @@ function CargasScreen() {
       })
     : visible;
 
-  const openCount = loads.filter((l) => l.status === 'open' && !l.driver_id).length;
+  const openCount = loads.filter((load) =>
+    ['available', 'open', 'agendado'].includes(load.status) &&
+    !load.driver_id &&
+    load.created_by !== userId
+  ).length;
   const mineCount = loads.filter((l) => l.driver_id && l.driver_id === userId).length;
   const activeCommitmentCount = activeLoads.length;
 
