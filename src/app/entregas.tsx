@@ -855,7 +855,7 @@ function CargasScreen() {
         onSelectVehicle={setSelectedVehicleId}
         onCommitmentChange={setCommitmentAccepted}
         onConfirm={() => { void confirmAccept(); }}
-        onOpenWeb={() => { void Linking.openURL('https://www.agrilink.ao'); }}
+        onOpenWeb={() => { void Linking.openURL('https://www.agrilink.ao/perfil'); }}
         onClose={() => {
           if (busyId == null) {
             setVehicleSelectionLoad(null);
