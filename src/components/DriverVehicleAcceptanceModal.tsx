@@ -94,7 +94,7 @@ export default function DriverVehicleAcceptanceModal({
   onOpenWeb,
   onClose,
 }: Props) {
-  const today = useMemo(databaseToday, []);
+  const today = useMemo(() => databaseToday(), []);
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === selectedVehicleId) ?? null;
   const selectedIssue = selectedVehicle ? getVehicleIssue(selectedVehicle, loadWeightKg, today) : 'Seleccione um veículo';
   const canConfirm = licenseReady && Boolean(selectedVehicle) && !selectedIssue && commitmentAccepted && !submitting;
