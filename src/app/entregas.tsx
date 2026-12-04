@@ -130,7 +130,7 @@ function CargasScreen() {
   const [vehicleSelectionLoad, setVehicleSelectionLoad] = useState<FreightLoad | null>(null);
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [commitmentAccepted, setCommitmentAccepted] = useState(false);
-  const today = useMemo(databaseToday, []);
+  const today = useMemo(() => databaseToday(), []);
   const [loads, setLoads] = useState<FreightLoad[]>([]);
   const [driverLocation, setDriverLocation] = useState<MapViewerCoords | null>(null);
   const [routeLoad, setRouteLoad] = useState<FreightLoad | null>(null);
