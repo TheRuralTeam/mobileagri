@@ -1,0 +1,2 @@
+# Supabase CLI local state is machine-specific and must not be committed.
+.temp/

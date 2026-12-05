@@ -1,0 +1,66 @@
+name: Mobile dependency remediation
+
+on:
+  push:
+    branches:
+      - 'fix/freight-state-machine-parity-20261204'
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/mobile-dependency-remediation.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  audit-and-remediate:
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(deps):') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install baseline
+        run: npm ci
+      - name: Apply non-breaking dependency security fixes
+        run: npm audit fix || echo "Compatible fixes applied; remaining advisories are evaluated in the next step."
+      - name: Align Expo packages to the installed SDK
+        run: npx expo install --fix
+      - name: Report remaining vulnerabilities
+        run: |
+          npm audit --json > /tmp/mobile-audit.json || true
+          node - <<'NODE'
+          const report = require('/tmp/mobile-audit.json')
+          const counts = report.metadata?.vulnerabilities ?? {}
+          console.log(JSON.stringify(counts, null, 2))
+          if ((counts.critical ?? 0) > 0) process.exitCode = 1
+          NODE
+      - name: Validate Expo SDK compatibility
+        run: npm run check:expo-deps
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Android bundle smoke test
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+        run: npx expo export --platform android --output-dir /tmp/agrilink-mobile-export
+      - name: Commit dependency remediation
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No compatible lockfile changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "chore(deps): apply compatible security updates"
+          git push origin HEAD:${{ github.ref_name }}

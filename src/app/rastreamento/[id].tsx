@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +12,8 @@ import { supabase } from '../../lib/supabase';
 
 type FreightLoad = {
   id: string;
+  pre_order_id: string | null;
+  payment_status?: string | null;
   product_name: string;
   status: string;
   driver_id: string | null;
@@ -45,6 +47,15 @@ type Settlement = {
   driver_amount: number;
   currency: string;
   status: string;
+};
+type DeliveryEvidence = {
+  recipient_name: string;
+  photo_url: string | null;
+  signature_url: string | null;
+  latitude: number;
+  longitude: number;
+  accuracy_m: number | null;
+  delivered_at: string;
 };
 
 const COLORS = {
@@ -80,6 +91,7 @@ function FreightTrackingScreen() {
   const [locations, setLocations] = useState<TrackingLocation[]>([]);
   const [events, setEvents] = useState<FreightEvent[]>([]);
   const [settlement, setSettlement] = useState<Settlement | null>(null);
+  const [deliveryEvidence, setDeliveryEvidence] = useState<DeliveryEvidence | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -87,12 +99,13 @@ function FreightTrackingScreen() {
 
   const loadTracking = useCallback(async () => {
     if (!loadId) return;
-    const [authResult, loadResult, locationResult, eventsResult, settlementResult] = await Promise.all([
+    const [authResult, loadResult, locationResult, eventsResult, settlementResult, evidenceResult] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from('freight_loads').select('*').eq('id', loadId).single(),
       supabase.from('freight_tracking_locations').select('id, latitude, longitude, recorded_at').eq('freight_load_id', loadId).order('recorded_at', { ascending: false }).limit(500),
       supabase.from('freight_load_events').select('id, event_type, created_at').eq('freight_load_id', loadId).order('created_at', { ascending: true }),
       supabase.from('freight_settlements').select('gross_amount, agrilink_commission, driver_amount, currency, status').eq('freight_load_id', loadId).maybeSingle(),
+      supabase.from('freight_delivery_evidence').select('recipient_name,photo_path,signature_path,latitude,longitude,accuracy_m,delivered_at').eq('freight_load_id', loadId).maybeSingle(),
     ]);
 
     if (authResult.error) throw authResult.error;
@@ -100,12 +113,38 @@ function FreightTrackingScreen() {
     if (locationResult.error) throw locationResult.error;
     if (eventsResult.error) throw eventsResult.error;
     if (settlementResult.error) throw settlementResult.error;
+    if (evidenceResult.error) throw evidenceResult.error;
 
-    setUserId(authResult.data.user?.id ?? null);
-    setLoad(loadResult.data as FreightLoad);
+    let evidence: DeliveryEvidence | null = null;
+    if (evidenceResult.data) {
+      const row = evidenceResult.data;
+      const { data: signedFiles } = await supabase.storage.from('freight-delivery-evidence').createSignedUrls([row.photo_path, row.signature_path], 60 * 60);
+      const signedByPath = new Map((signedFiles || []).filter((file) => file.path && file.signedUrl).map((file) => [file.path, file.signedUrl]));
+      evidence = {
+        recipient_name: row.recipient_name,
+        photo_url: signedByPath.get(row.photo_path) ?? null,
+        signature_url: signedByPath.get(row.signature_path) ?? null,
+        latitude: Number(row.latitude),
+        longitude: Number(row.longitude),
+        accuracy_m: row.accuracy_m == null ? null : Number(row.accuracy_m),
+        delivered_at: row.delivered_at,
+      };
+    }
+
+    const currentUserId = authResult.data.user?.id ?? null;
+    const currentLoad = loadResult.data as FreightLoad;
+    const isSupplierActor = Boolean(currentUserId && currentLoad.supplier_id === currentUserId);
+    const preOrderResult = currentLoad.pre_order_id && isSupplierActor
+      ? await supabase.from('pre_orders').select('payment_status').eq('id', currentLoad.pre_order_id).maybeSingle()
+      : { data: null, error: null };
+    if (preOrderResult.error) throw preOrderResult.error;
+
+    setUserId(currentUserId);
+    setLoad({ ...currentLoad, payment_status: preOrderResult.data?.payment_status ?? null });
     setLocations((locationResult.data ?? []) as TrackingLocation[]);
     setEvents((eventsResult.data ?? []) as FreightEvent[]);
     setSettlement(settlementResult.data as Settlement | null);
+    setDeliveryEvidence(evidence);
   }, [loadId]);
 
   useEffect(() => {
@@ -146,7 +185,7 @@ function FreightTrackingScreen() {
     }
   };
 
-  const confirm = async (rpc: 'confirm_freight_handover' | 'confirm_freight_receipt', success: string) => {
+  const confirm = async (rpc: 'confirm_supplier_handover' | 'confirm_freight_receipt', success: string) => {
     if (!loadId) return;
     setBusy(true);
     try {
@@ -189,7 +228,7 @@ function FreightTrackingScreen() {
   const isSupplier = !!userId && load?.supplier_id === userId;
   const isBuyer = !!userId && load?.buyer_id === userId;
   const isDriver = !!userId && load?.driver_id === userId;
-  const statusLabel = load?.status === 'in_transit' ? 'Em trânsito' : load?.status === 'delivered' ? 'Entregue pelo motorista' : load?.status === 'accepted' ? 'Motorista a caminho da recolha' : load?.status ?? '—';
+  const statusLabel = load?.status === 'in_transit' ? 'Em trânsito' : load?.status === 'delivered' ? 'Entregue pelo motorista' : load?.status === 'at_pickup' ? 'No local de recolha' : load?.status === 'accepted' ? 'Motorista a caminho da recolha' : load?.status ?? '—';
 
   return (
     <View style={styles.screen}>
@@ -259,10 +298,24 @@ function FreightTrackingScreen() {
               <Confirmation label="Motorista recolheu e iniciou o transporte" confirmed={!!load.driver_pickup_confirmed_at} />
               <Confirmation label="Motorista confirmou a entrega" confirmed={!!load.driver_delivery_confirmed_at} />
               <Confirmation label="Comprador confirmou a receção" confirmed={!!load.buyer_receipt_confirmed_at} />
-              {isSupplier && !load.supplier_handover_confirmed_at && ['accepted', 'in_transit', 'delivered'].includes(load.status) && (
-                <TouchableOpacity disabled={busy} style={styles.primaryButton} onPress={() => confirm('confirm_freight_handover', 'A entrega da carga ao motorista foi confirmada.')} activeOpacity={0.85}>
+              {deliveryEvidence && (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, gap: 8 }}>
+                  <Text style={{ color: COLORS.text, fontWeight: '900', fontSize: 13 }}>Prova documental da entrega</Text>
+                  <Text style={{ color: COLORS.muted, fontSize: 11 }}>Destinatário: {deliveryEvidence.recipient_name}</Text>
+                  <Text style={{ color: COLORS.muted, fontSize: 10 }}>Registada {new Date(deliveryEvidence.delivered_at).toLocaleString('pt-AO')} · GPS {deliveryEvidence.latitude.toFixed(5)}, {deliveryEvidence.longitude.toFixed(5)}{deliveryEvidence.accuracy_m != null ? ` · ±${Math.round(deliveryEvidence.accuracy_m)} m` : ''}</Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {deliveryEvidence.photo_url ? <Image source={{ uri: deliveryEvidence.photo_url }} style={{ flex: 1, height: 112, borderRadius: 8 }} resizeMode="cover" /> : <Text style={{ flex: 1, color: COLORS.muted, fontSize: 10 }}>Fotografia indisponível</Text>}
+                    {deliveryEvidence.signature_url ? <Image source={{ uri: deliveryEvidence.signature_url }} style={{ flex: 1, height: 112, borderRadius: 8, backgroundColor: COLORS.background }} resizeMode="contain" /> : <Text style={{ flex: 1, color: COLORS.muted, fontSize: 10 }}>Assinatura indisponível</Text>}
+                  </View>
+                </View>
+              )}
+              {isSupplier && !load.supplier_handover_confirmed_at && load.status === 'at_pickup' && load.payment_status === 'paid' && (
+                <TouchableOpacity disabled={busy} style={styles.primaryButton} onPress={() => confirm('confirm_supplier_handover', 'A entrega física da carga ao motorista foi confirmada.')} activeOpacity={0.85}>
                   <Text style={styles.primaryButtonText}>{busy ? 'A registar…' : 'Confirmar entrega ao motorista'}</Text>
                 </TouchableOpacity>
+              )}
+              {isSupplier && !load.supplier_handover_confirmed_at && load.status === 'at_pickup' && load.payment_status !== 'paid' && (
+                <Text style={styles.hint}>A confirmação da recolha só fica disponível depois de a AgriLink confirmar o pagamento.</Text>
               )}
               {isBuyer && !load.buyer_receipt_confirmed_at && load.status === 'delivered' && (
                 <TouchableOpacity disabled={busy} style={styles.primaryButton} onPress={() => confirm('confirm_freight_receipt', 'A receção da carga foi confirmada.')} activeOpacity={0.85}>
@@ -290,13 +343,13 @@ function FreightTrackingScreen() {
             <View style={styles.paymentCard}>
               <Text style={styles.sectionTitle}>Liquidação do frete</Text>
               <Text style={styles.hint}>
-                A liquidação fica pendente até às confirmações do fornecedor, motorista e comprador. A comissão AgriLink é 8% do frete; 92% destinam-se ao motorista.
+                A liquidação fica pendente até às confirmações do fornecedor, motorista e comprador. Os montantes apresentados são os registados no ledger financeiro desta operação.
               </Text>
               {settlement ? (
                 <View style={styles.amounts}>
                   <Amount label="Valor do frete" amount={settlement.gross_amount} currency={settlement.currency} />
-                  <Amount label="Comissão AgriLink (8%)" amount={settlement.agrilink_commission} currency={settlement.currency} />
-                  <Amount label="Valor do motorista (92%)" amount={settlement.driver_amount} currency={settlement.currency} />
+                  <Amount label="Comissão AgriLink" amount={settlement.agrilink_commission} currency={settlement.currency} />
+                  <Amount label="Valor do motorista" amount={settlement.driver_amount} currency={settlement.currency} />
                   <Text style={styles.settlementPending}>
                     {settlement.status === 'paid' ? 'Pagamento registado' : 'A aguardar liquidação manual pela AgriLink'}
                   </Text>
@@ -304,7 +357,7 @@ function FreightTrackingScreen() {
               ) : (
                 <Text style={styles.waitingLocationText}>
                   {load.offered_price != null
-                    ? `Estimativa: ${formatMoney(load.offered_price * 0.08, load.currency ?? 'Kz')} de comissão e ${formatMoney(load.offered_price * 0.92, load.currency ?? 'Kz')} para o motorista, após todas as confirmações.`
+                    ? 'Preço do frete registado. A comissão e o valor líquido serão apresentados conforme o snapshot financeiro da operação.'
                     : 'O valor será calculado quando o frete tiver um preço definido e todas as confirmações forem registadas.'}
                 </Text>
               )}
