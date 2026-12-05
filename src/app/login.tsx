@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import { type Href, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef, useState } from 'react';
@@ -12,7 +13,7 @@ import {
   StyleProp,
   StyleSheet,
   Text,
-  TextInput,
+  TextInput as NativeTextInput,
   TouchableOpacity,
   View,
   ViewStyle,
@@ -120,7 +121,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { enterGuest } = useUserRole();
-  const passwordRef = useRef<TextInput>(null);
+  const passwordRef = useRef<React.ElementRef<typeof NativeTextInput>>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -271,7 +272,7 @@ export default function LoginScreen() {
           <Animated.View entering={enter(420)} style={styles.inputContainer}>
             <Text style={styles.label}>E-mail</Text>
             <Field icon="mail" focused={focused === 'email'}>
-              <TextInput
+              <TextField
                 style={styles.input}
                 placeholder={t('login.emailOrPhone')}
                 placeholderTextColor={COLORS.faint}
@@ -293,7 +294,7 @@ export default function LoginScreen() {
           <Animated.View entering={enter(500)} style={styles.inputContainer}>
             <Text style={styles.label}>{t('login.password')}</Text>
             <Field icon="lock" focused={focused === 'password'}>
-              <TextInput
+              <TextField
                 ref={passwordRef}
                 style={styles.input}
                 placeholder={t('login.enterPassword')}

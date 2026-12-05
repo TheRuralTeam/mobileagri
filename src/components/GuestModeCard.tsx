@@ -1,9 +1,10 @@
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUserRole } from "../context/RoleContext";
 import Icon from "./Icon";
+import { Button } from "./ui/Primitives";
 
 const COLORS = {
   primary: "#218B4A",
@@ -39,20 +40,16 @@ export default function GuestModeCard() {
         </View>
       </View>
       <View style={styles.actions}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          style={styles.createButton}
+        <Button
+          label={t("guest.createAccount")}
           onPress={() => void openAuth("/register")}
-        >
-          <Text style={styles.createText}>{t("guest.createAccount")}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          accessibilityRole="button"
-          style={styles.loginButton}
+          style={{ flex: 1 }}
+        />
+        <Button
+          label={t("guest.signIn")}
+          variant="secondary"
           onPress={() => void openAuth("/login")}
-        >
-          <Text style={styles.loginText}>{t("guest.signIn")}</Text>
-        </TouchableOpacity>
+        />
       </View>
     </View>
   );
@@ -80,24 +77,4 @@ const styles = StyleSheet.create({
   title: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
   description: { marginTop: 2, color: COLORS.muted, fontSize: 10.5, lineHeight: 14 },
   actions: { flexDirection: "row", gap: 8, marginTop: 9 },
-  createButton: {
-    flex: 1,
-    minHeight: 34,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 9,
-    backgroundColor: COLORS.primary,
-  },
-  createText: { color: COLORS.white, fontSize: 11, fontWeight: "800" },
-  loginButton: {
-    minWidth: 78,
-    minHeight: 34,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 9,
-  },
-  loginText: { color: COLORS.text, fontSize: 11, fontWeight: "800" },
 });

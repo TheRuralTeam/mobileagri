@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import * as ImagePicker from 'expo-image-picker';
 import { type Href, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +14,6 @@ import {
     StatusBar,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from 'react-native';
@@ -205,7 +205,7 @@ function AdsManagerContent() {
           <Text style={styles.sectionCaption}>{t('ads.formCaption')}</Text>
 
           <Text style={styles.label}>{t('ads.advertiserName')}</Text>
-          <TextInput
+          <TextField
             value={advertiserName}
             onChangeText={setAdvertiserName}
             maxLength={100}
@@ -216,7 +216,7 @@ function AdsManagerContent() {
           />
 
           <Text style={styles.label}>{t('ads.adTitle')}</Text>
-          <TextInput
+          <TextField
             value={title}
             onChangeText={setTitle}
             maxLength={120}
@@ -226,7 +226,7 @@ function AdsManagerContent() {
           />
 
           <Text style={styles.label}>{t('ads.description')}</Text>
-          <TextInput
+          <TextField
             value={description}
             onChangeText={setDescription}
             maxLength={3000}
@@ -238,7 +238,7 @@ function AdsManagerContent() {
           />
 
           <Text style={styles.label}>{t('ads.targetLink')}</Text>
-          <TextInput
+          <TextField
             value={targetUrl}
             onChangeText={setTargetUrl}
             maxLength={2048}

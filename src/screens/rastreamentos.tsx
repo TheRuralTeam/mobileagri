@@ -3,7 +3,6 @@ import { Alert, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, Touchab
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import BottomToolbar from '../components/BottomToolbar';
 import FreightAccessGuard from '../components/FreightAccessGuard';
 import Icon from '../components/Icon';
 import ProcessingScreen from '../components/ProcessingScreen';
@@ -149,7 +148,6 @@ function FreightLoadsScreen() {
           ))}
         </View>
       </ScrollView>
-      <BottomToolbar />
     </View>
   );
 }

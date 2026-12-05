@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { User } from '@supabase/supabase-js';
@@ -10,7 +11,6 @@ import {
     StatusBar,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from 'react-native';
@@ -251,7 +251,7 @@ export default function VerifyOtpScreen() {
         {!(phoneVerified && channel === 'both' && !email) && (
           <>
             <Text style={styles.fieldLabel}>{t('auth.codeLabel')}</Text>
-            <TextInput
+            <TextField
               value={code}
               onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
               placeholder="000000"

@@ -1,6 +1,15 @@
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
+import {
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+} from '@expo-google-fonts/plus-jakarta-sans';
+import { StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import '../../global.css';
 import ProcessingScreen, { ProcessingScreenProvider } from '../components/ProcessingScreen';
@@ -8,12 +17,19 @@ import '../lib/freightLocationTask';
 import GuestModeCard from '../components/GuestModeCard';
 import { changeAppLanguage, isAppLanguage, i18nReady, LANGUAGE_STORAGE_KEY } from '../constants/i18n';
 import { RoleProvider, useUserRole } from '../context/RoleContext';
+import { tokens } from '../theme';
+
+void SplashScreen.preventAutoHideAsync().catch((error) => {
+  console.warn('[SplashScreen] Não foi possível manter o splash visível:', error);
+});
 
 function RootNavigator() {
   const pathname = usePathname();
   const { isGuest, guestReady } = useUserRole();
+  const reducedMotion = useReducedMotion();
   const guestCanBrowse =
     pathname === '/home' ||
+    pathname === '/mapa' ||
     pathname === '/search' ||
     pathname === '/green-points' ||
     /^\/product\/[^/]+$/.test(pathname);
@@ -36,12 +52,13 @@ function RootNavigator() {
       <Stack
         screenOptions={{
           headerShown: false,
-          animation: 'slide_from_right',
-          animationDuration: 220,
+          animation: reducedMotion ? 'none' : 'slide_from_right',
+          animationDuration: tokens.motion.base,
           gestureEnabled: true,
-          contentStyle: { backgroundColor: '#F3F6F2' },
+          contentStyle: { backgroundColor: tokens.colors.canvas },
         }}
       >
+        <Stack.Screen name="(tabs)" />
         <Stack.Screen name="index" />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="login" />
@@ -49,25 +66,17 @@ function RootNavigator() {
         <Stack.Screen name="verify-otp" />
         <Stack.Screen name="forgot-password" />
         <Stack.Screen name="reset-password" />
-        <Stack.Screen name="profile" />
         <Stack.Screen name="profile/[id]" />
         <Stack.Screen name="product/[id]" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="dashboard" />
-        <Stack.Screen name="green-points" />
         <Stack.Screen name="agrilink-ads" />
-        <Stack.Screen name="home" />
-        <Stack.Screen name="search" />
-        <Stack.Screen name="entregas" />
-        <Stack.Screen name="rastreamentos" />
         <Stack.Screen name="rastreamento/[id]" />
         <Stack.Screen name="publicar-produto" />
         <Stack.Screen name="fichas-recebimento" />
-        <Stack.Screen name="mapa"/>
         <Stack.Screen name="conversations" />
         <Stack.Screen name="messages" />
         <Stack.Screen name="seguranca" />
-        <Stack.Screen name="historicopagamentos" />
       </Stack>
       {isGuest && guestCanBrowse ? <GuestModeCard /> : null}
     </View>
@@ -76,6 +85,12 @@ function RootNavigator() {
 
 export default function RootLayout() {
   const [languageReady, setLanguageReady] = useState(false);
+  const [fontsLoaded, fontError] = useFonts({
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -95,10 +110,29 @@ export default function RootLayout() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!fontsLoaded && !fontError) return;
+
+    if (languageReady) {
+      void SplashScreen.hideAsync().catch((error) => {
+        console.warn('[SplashScreen] Não foi possível ocultar o splash:', error);
+      });
+    }
+  }, [fontError, fontsLoaded, languageReady]);
+
+  if (fontError) {
+    return (
+      <View style={styles.fontError}>
+        <Text style={styles.fontErrorTitle}>Não foi possível carregar a tipografia.</Text>
+        <Text style={styles.fontErrorMessage}>{fontError.message}</Text>
+      </View>
+    );
+  }
+
   return (
     <RoleProvider>
       <ProcessingScreenProvider>
-        {languageReady ? <RootNavigator /> : <ProcessingScreen />}
+        {languageReady && fontsLoaded ? <RootNavigator /> : <ProcessingScreen />}
       </ProcessingScreenProvider>
     </RoleProvider>
   );
@@ -106,4 +140,23 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  fontError: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: tokens.colors.canvas,
+  },
+  fontErrorTitle: {
+    color: tokens.colors.text,
+    fontSize: tokens.typography.subtitle.fontSize,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  fontErrorMessage: {
+    marginTop: 8,
+    color: tokens.colors.textMuted,
+    fontSize: tokens.typography.caption.fontSize,
+    textAlign: 'center',
+  },
 });

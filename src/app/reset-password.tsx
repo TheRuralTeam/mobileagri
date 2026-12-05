@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,7 +9,6 @@ import {
     StatusBar,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from 'react-native';
@@ -194,7 +194,7 @@ export default function ResetPasswordScreen() {
             <Text style={styles.label}>Nova palavra-passe</Text>
             <View style={styles.inputRow}>
               <Icon name="lock" size={18} color={COLORS.muted} />
-              <TextInput
+              <TextField
                 value={password}
                 onChangeText={setPassword}
                 placeholder="Mínimo 8 caracteres"
@@ -214,7 +214,7 @@ export default function ResetPasswordScreen() {
             <Text style={styles.label}>Confirmar palavra-passe</Text>
             <View style={styles.inputRow}>
               <Icon name="lock" size={18} color={COLORS.muted} />
-              <TextInput
+              <TextField
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
                 placeholder="Repita a palavra-passe"

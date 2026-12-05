@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { type Href, useRouter } from "expo-router";
@@ -17,7 +18,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -29,6 +29,7 @@ import { normalizeRole } from "../constants/roleActions";
 import { useUserRole } from "../context/RoleContext";
 import i18n, { AppLanguage, changeAppLanguage, LANGUAGE_STORAGE_KEY } from "../constants/i18n";
 import ProcessingScreen from "../components/ProcessingScreen";
+import { COLORS as UI, SHADOW } from "../components/ui";
 import { supabase } from "../lib/supabase";
 import { isAgrilinkAdmin } from "../lib/agrilinkAds";
 
@@ -41,31 +42,40 @@ const COVER_PICKER_PENDING_KEY = "@agrilink/profile-cover-picker-pending";
 // =====================================================
 
 const COLORS = {
-  primary: "#218B4A",
-  white: "#FFFEFC",
-  secondary: "#218B4A",
-  dark: "#16231C",
-  deep: "#16231C",
-  text: "#16231C",
-  muted: "#78877D",
-  faint: "#AEB8AC",
-  border: "#E8ECE6",
-  field: "#F9FAF8",
-  background: "#F3F6F2",
-  soft: "#E9F5EC",
-  gold: "#B7833D",
-  goldSoft: "#F5EEDF",
-  blue: "#637F9C",
-  blueSoft: "#EDF1F5",
-  danger: "#DD5138",
-  dangerSoft: "#FBEDE9",
+  primary: "#08803C", // Verde AgriLink
+  white: "#FFFFFF",
+  secondary: "#06582C", // Verde Campo
+  dark: "#1E2A24", // Tinta
+  deep: "#1E2A24",
+  text: "#1E2A24",
+  muted: "#5E6B63",
+  faint: "#6F7B73",
+  border: "#E4E7E0",
+  field: "#06582C", // Verde Campo
+  background: "#FAF8F3", // Linho
+  soft: "#EAF5ED",
+  sprout: "#6CC24A", // Verde Broto
+  amber: "#F2A030", // Âmbar
+  gold: "#7A4A06", // Âmbar escuro, para texto
+  goldSoft: "#FDF0DC",
+  blue: "#06582C", // sem azul na marca: Verde Campo
+  blueSoft: "#EAF5ED",
+  danger: "#B8341E", // Tomate para texto pequeno
+  dangerSoft: "#FBE9E5",
 };
 
 const ROLE_ACCENT: Record<string, string> = {
-  agricultor: COLORS.primary,
-  agente: "#E2932F",
-  comprador: COLORS.blue,
-  motorista: "#DB6B1F",
+  agricultor: "#08803C",
+  agente: "#7A4A06",
+  comprador: "#06582C",
+  motorista: "#1E2A24",
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  agricultor: "Produtor",
+  agente: "Agente",
+  comprador: "Comprador",
+  motorista: "Motorista",
 };
 
 // =====================================================
@@ -140,7 +150,7 @@ function Avatar({ uri, name, size, accent }: { uri?: string; name: string; size:
       {uri ? (
         <Image source={{ uri }} style={{ width: "100%", height: "100%" }} />
       ) : (
-        <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: size * 0.4 }}>
+        <Text style={{ color: accent === COLORS.soft ? COLORS.field : "#FFFFFF", fontWeight: "800", fontSize: size * 0.4 }}>
           {(name || "?").charAt(0).toUpperCase()}
         </Text>
       )}
@@ -150,7 +160,7 @@ function Avatar({ uri, name, size, accent }: { uri?: string; name: string; size:
 
 function StatsRow({ items }: { items: { value: number | string; label: string; color: string }[] }) {
   return (
-    <View style={styles.statsRow}>
+    <View style={[styles.statsRow, SHADOW.tiny]}>
       {items.map((it, i) => (
         <View key={it.label} style={[styles.statItem, i > 0 && styles.statDivider]}>
           <Text style={[styles.statValue, { color: it.color }]}>{it.value}</Text>
@@ -175,11 +185,11 @@ function Highlight({ icon, label, onPress, bg, color }: {
   icon: IconName; label: string; onPress: () => void; bg: string; color: string;
 }) {
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={styles.highlight} accessibilityRole="button" accessibilityLabel={label}>
+    <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={[styles.highlight, SHADOW.soft]} accessibilityRole="button" accessibilityLabel={label}>
       <View style={[styles.highlightCircle, { backgroundColor: bg }]}>
-        <Icon name={icon} size={22} color={color} />
+        <Icon name={icon} size={16} color={color} />
       </View>
-      <Text style={styles.highlightLabel} numberOfLines={2}>{label}</Text>
+      <Text style={styles.highlightLabel} numberOfLines={1}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -195,15 +205,15 @@ function TabItem({ active, onPress, icon, label, badge }: {
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
     >
-      <View style={[styles.tabIconBubble, active && styles.tabIconBubbleActive]}>
-        <Icon name={icon} size={18} color={active ? "#FFFFFF" : COLORS.primary} />
-        {!!badge && badge > 0 && (
-          <View style={[styles.tabBadge, active && { borderColor: COLORS.primary }]}>
-            <Text style={styles.tabBadgeText}>{badge}</Text>
-          </View>
-        )}
+      <View style={[styles.tabIcon, active && { backgroundColor: UI.white }]}>
+        <Icon name={icon} size={16} color={COLORS.primary} />
       </View>
       <Text style={[styles.tabLabel, active && styles.tabLabelActive]} numberOfLines={1}>{label}</Text>
+      {!!badge && badge > 0 && (
+        <View style={styles.tabBadge}>
+          <Text style={styles.tabBadgeText}>{badge}</Text>
+        </View>
+      )}
     </TouchableOpacity>
   );
 }
@@ -224,6 +234,7 @@ function StatusPill({ status }: { status: string }) {
   const s = map[status] || { bg: COLORS.field, color: COLORS.muted, label: status };
   return (
     <View style={[styles.statusPill, { backgroundColor: s.bg }]}>
+      <View style={[styles.statusDot, { backgroundColor: s.color }]} />
       <Text style={[styles.statusPillText, { color: s.color }]}>{s.label}</Text>
     </View>
   );
@@ -251,7 +262,7 @@ function Field({ label, value, onChangeText, keyboardType, required }: {
       <Text style={styles.fieldLabel}>
         {label}{required && <Text style={styles.fieldRequired}>  obrigatório</Text>}
       </Text>
-      <TextInput
+      <TextField
         value={value}
         onChangeText={onChangeText}
         keyboardType={keyboardType}
@@ -1035,13 +1046,13 @@ export default function ProfileScreen() {
             </View>
 
             <View style={styles.handleRow}>
-              <TouchableOpacity onPress={copyMemberCode} activeOpacity={0.7} style={styles.handleBtn}>
+              <TouchableOpacity onPress={copyMemberCode} activeOpacity={0.7} style={styles.handleBtn} accessibilityRole="button" accessibilityLabel="Copiar código" hitSlop={8}>
                 <Text style={styles.handleText}>#{memberCode}</Text>
-                <Icon name="copy" size={12} color={COLORS.faint} />
+                <Icon name="copy" size={14} color={COLORS.muted} />
               </TouchableOpacity>
-              <View style={[styles.rolePill, { backgroundColor: `${roleAccent}1A` }]}>
+              <View style={styles.rolePill}>
                 <View style={[styles.roleDot, { backgroundColor: roleAccent }]} />
-                <Text style={[styles.roleText, { color: roleAccent }]}>{userProfile?.user_type || "—"}</Text>
+                <Text style={styles.roleText}>{ROLE_LABEL[userRole ?? ""] || userProfile?.user_type || "—"}</Text>
               </View>
             </View>
 
@@ -1113,7 +1124,7 @@ export default function ProfileScreen() {
 
         {/* [1] TABS FIXAS */}
         <View style={styles.tabsBar}>
-          <View style={styles.tabsTrack}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsTrack}>
             {tabs.map((tab) => (
               <TabItem
                 key={tab.id}
@@ -1124,18 +1135,19 @@ export default function ProfileScreen() {
                 badge={tab.id === "orders" ? pendingOrders : undefined}
               />
             ))}
-          </View>
+          </ScrollView>
         </View>
 
         {/* [2] FEED */}
         <View style={styles.feed}>
+          <Text style={styles.sectionTitle}>{tabs.find((tab) => tab.id === visibleTab)?.label}</Text>
           {/* ENTREGAS */}
           {visibleTab === "deliveries" && isMotorista && (
             driverLoads.length === 0 ? (
               <EmptyState icon="truck" message="Ainda não tens entregas atribuídas" sub="As cargas que aceitares aparecerão aqui." />
             ) : (
               driverLoads.map((load) => (
-                <View key={load.id} style={styles.post}>
+                <View key={load.id} style={[styles.post, SHADOW.tiny]}>
                   <PostHeader
                     uri={avatarUri}
                     name={profileName}
@@ -1150,7 +1162,7 @@ export default function ProfileScreen() {
                   </View>
                   <Text style={styles.postPrice}>{Number(load.weight_kg || 0).toLocaleString("pt-AO")} kg</Text>
                   <TouchableOpacity
-                    style={styles.outlineBtn}
+                    style={[styles.outlineBtn, { marginTop: 14 }]}
                     onPress={() => router.push({ pathname: "/rastreamento/[id]", params: { id: load.id } })}
                     activeOpacity={0.85}
                   >
@@ -1169,7 +1181,7 @@ export default function ProfileScreen() {
                 <EmptyState icon="clipboard" message="Ainda não criaste fichas de recebimento" />
               ) : (
                 fichasRecebimento.map((f) => (
-                  <View key={f.id} style={styles.post}>
+                  <View key={f.id} style={[styles.post, SHADOW.tiny]}>
                     <PostHeader uri={avatarUri} name={profileName} accent={roleAccent} subtitle={formatDate(f.created_at)} />
                     <Text style={styles.postTitle}>{f.nomeFicha}</Text>
                     <Text style={styles.postSub}>{f.produto} · {f.qualidade}</Text>
@@ -1187,7 +1199,7 @@ export default function ProfileScreen() {
                 <EmptyState icon="package" message="Ainda não publicaste produtos" sub="Os teus produtos aparecem aqui como publicações." />
               ) : (
                 userProducts.map((p) => (
-                  <View key={p.id} style={styles.post}>
+                  <View key={p.id} style={[styles.post, SHADOW.tiny]}>
                     <PostHeader uri={avatarUri} name={profileName} accent={roleAccent} subtitle={formatDate(p.created_at)} status={p.status} />
                     <Text style={styles.postTitle}>{p.product_type}</Text>
                     <Text style={styles.postSub}>
@@ -1256,7 +1268,7 @@ export default function ProfileScreen() {
                 <EmptyState icon="search" message="Ainda não fizeste pedidos de sourcing" />
               ) : (
                 sourcingRequests.map((r) => (
-                  <View key={r.id} style={styles.post}>
+                  <View key={r.id} style={[styles.post, SHADOW.tiny]}>
                     <PostHeader uri={avatarUri} name={profileName} accent={roleAccent} subtitle={formatDate(r.created_at)} status={r.status} />
                     <Text style={styles.postTitle}>{r.product_name}</Text>
                     <Text style={styles.postSub}>{r.quantity} kg · entrega {new Date(r.delivery_date).toLocaleDateString("pt-AO")}</Text>
@@ -1273,7 +1285,7 @@ export default function ProfileScreen() {
               <EmptyState icon="cart" message="Ainda não recebeste encomendas" sub="Vão aparecer aqui assim que alguém pré-encomendar um dos teus produtos." />
             ) : (
               receivedOrders.map((o) => (
-                <View key={o.id} style={styles.post}>
+                <View key={o.id} style={[styles.post, SHADOW.tiny]}>
                   <PostHeader
                     name={o.buyer?.full_name || "Comprador"}
                     accent={COLORS.blue}
@@ -1326,7 +1338,7 @@ export default function ProfileScreen() {
                     <Text style={styles.postTime}>Entrou a {formatDate(r.created_at)}</Text>
                   </View>
                   <View style={styles.referralPoints}>
-                    <Icon name="star" size={12} color={COLORS.gold} filled />
+                    <Icon name="star" size={14} color={COLORS.amber} filled />
                     <Text style={styles.referralPointsText}>+{r.points}</Text>
                   </View>
                 </View>
@@ -1467,197 +1479,158 @@ export default function ProfileScreen() {
 // =====================================================
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.white },
+  screen: { flex: 1, backgroundColor: COLORS.background },
   centerScreen: { flex: 1, backgroundColor: COLORS.background, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 },
 
   // Barra superior
-  topBar: {
-    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    paddingHorizontal: 8, paddingBottom: 6, backgroundColor: COLORS.white,
-  },
-  topTitle: { flex: 1, textAlign: "center", fontSize: 17, fontWeight: "800", color: COLORS.text },
-  iconBtn: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingBottom: 12, backgroundColor: COLORS.white },
+  topTitle: { flex: 1, textAlign: "center", fontSize: 20, fontWeight: "800", color: COLORS.text, letterSpacing: -0.3 },
+  iconBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: COLORS.soft, alignItems: "center", justifyContent: "center" },
 
   // Capa
-  cover: { height: COVER_HEIGHT, backgroundColor: COLORS.soft, overflow: "hidden" },
+  cover: { height: COVER_HEIGHT, backgroundColor: COLORS.field, overflow: "hidden" },
   coverImage: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
-  coverEdit: { position: "absolute", right: 12, bottom: 10, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999, backgroundColor: "rgba(22,35,28,0.72)" },
-  coverEditText: { color: COLORS.white, fontSize: 11, fontWeight: "700" },
-  coverBlob: { position: "absolute", borderRadius: 999, backgroundColor: COLORS.primary },
-  coverBlobA: { width: 190, height: 190, right: -50, top: -80, opacity: 0.12 },
-  coverBlobB: { width: 120, height: 120, left: -30, bottom: -60, opacity: 0.08 },
+  coverEdit: { position: "absolute", right: 12, bottom: 10, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: COLORS.white },
+  coverEditText: { color: COLORS.text, fontSize: 12, fontWeight: "700" },
+  coverBlob: { position: "absolute", borderRadius: 999, backgroundColor: COLORS.sprout },
+  coverBlobA: { width: 190, height: 190, right: -50, top: -80, opacity: 0.28 },
+  coverBlobB: { width: 120, height: 120, left: -30, bottom: -60, opacity: 0.18 },
 
   // Perfil
   profileBody: { paddingHorizontal: 16, paddingBottom: 6 },
   avatarRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: -(AVATAR / 2) },
-  avatarWrap: {
-    width: AVATAR + 8, height: AVATAR + 8, borderRadius: (AVATAR + 8) / 2,
-    backgroundColor: COLORS.white, alignItems: "center", justifyContent: "center",
-  },
+  avatarWrap: { width: AVATAR + 8, height: AVATAR + 8, borderRadius: (AVATAR + 8) / 2, backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.border, alignItems: "center", justifyContent: "center" },
   avatarEdit: {
     position: "absolute", bottom: 2, right: 2, width: 26, height: 26, borderRadius: 13,
     backgroundColor: COLORS.primary, borderWidth: 2.5, borderColor: COLORS.white,
     alignItems: "center", justifyContent: "center",
   },
   actionsRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 6 },
-  outlineBtn: {
-    flexDirection: "row", alignItems: "center", gap: 7, height: 38, paddingHorizontal: 16,
-    borderRadius: 999, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.white,
-  },
-  outlineBtnText: { fontSize: 13.5, fontWeight: "800", color: COLORS.text },
-  squareBtn: {
-    width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: COLORS.border,
-    alignItems: "center", justifyContent: "center", backgroundColor: COLORS.white,
-  },
+  outlineBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, height: 44, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.white },
+  outlineBtnText: { fontSize: 14, fontWeight: "700", color: COLORS.text },
+  squareBtn: { width: 44, height: 44, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.white },
 
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
-  memberName: { fontSize: 22, fontWeight: "800", color: COLORS.text, flexShrink: 1, letterSpacing: -0.3 },
+  memberName: { fontSize: 21, fontWeight: "800", color: COLORS.text, flexShrink: 1, letterSpacing: -0.3 },
 
   handleRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4, flexWrap: "wrap" },
   handleBtn: { flexDirection: "row", alignItems: "center", gap: 5 },
-  handleText: { fontSize: 13.5, color: COLORS.muted, fontWeight: "600" },
-  rolePill: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  handleText: { fontSize: 14, color: COLORS.muted, fontWeight: "600" },
+  rolePill: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, height: 26, borderRadius: 8, backgroundColor: COLORS.soft },
   roleDot: { width: 6, height: 6, borderRadius: 3 },
-  roleText: { fontSize: 12, fontWeight: "800", textTransform: "capitalize" },
+  roleText: { fontSize: 13, fontWeight: "700", color: COLORS.field },
 
   metaWrap: { flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 6, marginTop: 12 },
   metaItem: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" },
-  metaText: { fontSize: 13, color: COLORS.muted, fontWeight: "500", flexShrink: 1 },
+  metaText: { fontSize: 14, color: COLORS.muted, fontWeight: "500", flexShrink: 1 },
 
   // Estatísticas em linha
-  statsRow: { flexDirection: "row", marginTop: 16, paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: COLORS.border },
+  statsRow: { flexDirection: "row", marginTop: 16, paddingVertical: 14, borderRadius: 12, backgroundColor: COLORS.white },
   statItem: { flex: 1, alignItems: "center" },
   statDivider: { borderLeftWidth: 1, borderLeftColor: COLORS.border },
-  statValue: { fontSize: 19, fontWeight: "800" },
-  statLabel: { fontSize: 12, color: COLORS.muted, fontWeight: "600", marginTop: 2 },
+  statValue: { fontSize: 22, fontWeight: "800" },
+  statLabel: { fontSize: 12, color: COLORS.muted, fontWeight: "600", marginTop: 3 },
 
   // Atalhos
   highlightsScroll: { flexGrow: 0 },
-  highlightsContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, gap: 18 },
-  highlight: { alignItems: "center", width: 64 },
-  highlightCircle: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.border },
-  highlightLabel: { fontSize: 11.5, fontWeight: "700", color: COLORS.text, marginTop: 6, textAlign: "center" },
+  highlightsContent: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 12 },
+  highlight: { flexGrow: 1, minWidth: 132, minHeight: 84, justifyContent: "space-between", padding: 14, borderRadius: 12, backgroundColor: COLORS.white },
+  highlightCircle: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  highlightLabel: { fontSize: 14, fontWeight: "800", color: COLORS.text, marginTop: 8 },
 
   // Tabs
-  tabsBar: {
-    backgroundColor: COLORS.white, marginTop: 10, paddingHorizontal: 16, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: COLORS.border,
-  },
-  tabsTrack: {
-    flexDirection: "row", gap: 6, padding: 5, borderRadius: 22,
-    backgroundColor: COLORS.field, borderWidth: 1, borderColor: COLORS.border,
-  },
-  tabItem: { flex: 1, alignItems: "center", gap: 5, paddingVertical: 9, paddingHorizontal: 2, borderRadius: 17 },
-  tabItemActive: {
-    backgroundColor: COLORS.primary,
-    shadowColor: COLORS.primary, shadowOpacity: 0.28, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3,
-  },
-  tabIconBubble: {
-    width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center",
-    backgroundColor: COLORS.soft,
-  },
-  tabIconBubbleActive: { backgroundColor: "rgba(255,255,255,0.2)" },
-  tabLabel: { fontSize: 11.5, fontWeight: "700", color: COLORS.muted },
-  tabLabelActive: { color: "#FFFFFF", fontWeight: "800" },
-  tabBadge: {
-    position: "absolute", top: -4, right: -6, minWidth: 17, height: 17, borderRadius: 9,
-    backgroundColor: COLORS.danger, alignItems: "center", justifyContent: "center", paddingHorizontal: 4,
-    borderWidth: 2, borderColor: COLORS.field,
-  },
-  tabBadgeText: { fontSize: 9.5, fontWeight: "800", color: "#FFFFFF" },
+  tabsBar: { backgroundColor: COLORS.background, paddingVertical: 10 },
+  tabsTrack: { flexGrow: 1, paddingHorizontal: 16, gap: 10 },
+  tabItem: { flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 44, paddingLeft: 5, paddingRight: 14, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.white },
+  tabItemActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  tabLabel: { fontSize: 14, fontWeight: "700", color: COLORS.text },
+  tabLabelActive: { color: "#FFFFFF" },
+  tabBadge: { minWidth: 20, height: 20, borderRadius: 10, backgroundColor: COLORS.danger, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  tabBadgeText: { fontSize: 12, fontWeight: "800", color: "#FFFFFF" },
 
   // Feed
-  feed: { backgroundColor: COLORS.white, minHeight: 320 },
-  post: { paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  postHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
+  tabIcon: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.soft },
+  sectionTitle: { fontSize: 18, fontWeight: "800", color: COLORS.text, letterSpacing: -0.4, paddingHorizontal: 18, paddingTop: 8 },
+  feed: { backgroundColor: COLORS.background, minHeight: 320 },
+  post: { marginHorizontal: 16, marginTop: 12, padding: 16, borderRadius: 12, backgroundColor: COLORS.white },
+  postHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   postAuthor: { fontSize: 14, fontWeight: "800", color: COLORS.text },
-  postTime: { fontSize: 12, color: COLORS.faint, marginTop: 1 },
-  postTitle: { fontSize: 17, fontWeight: "800", color: COLORS.text, letterSpacing: -0.2 },
-  postSub: { fontSize: 13.5, color: COLORS.muted, marginTop: 3, flexShrink: 1 },
-  postBody: { fontSize: 13.5, color: COLORS.text, lineHeight: 20, marginTop: 8 },
+  postTime: { fontSize: 13, color: COLORS.muted, marginTop: 1 },
+  postTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text, letterSpacing: -0.2 },
+  postSub: { fontSize: 14, color: COLORS.muted, marginTop: 3, flexShrink: 1 },
+  postBody: { fontSize: 14, color: COLORS.text, lineHeight: 20, marginTop: 8 },
   postPrice: { fontSize: 15, fontWeight: "800", color: COLORS.primary, marginTop: 8 },
   routeRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 3 },
   tagRow: { flexDirection: "row", marginTop: 10 },
-  tag: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: COLORS.soft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
-  tagText: { fontSize: 12, fontWeight: "700", color: COLORS.primary },
+  tag: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: COLORS.soft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 },
+  tagText: { fontSize: 13, fontWeight: "700", color: COLORS.primary },
   postFooter: { flexDirection: "row", alignItems: "center", gap: 18, marginTop: 12 },
   reaction: { flexDirection: "row", alignItems: "center", gap: 6 },
   reactionText: { fontSize: 13, color: COLORS.muted, fontWeight: "700" },
-  removeLinkText: { fontSize: 12.5, color: COLORS.danger, fontWeight: "700" },
+  removeLinkText: { fontSize: 14, color: COLORS.danger, fontWeight: "700" },
 
   orderTotals: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   orderActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
-  smallActionBtn: { flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 999 },
-  smallActionText: { fontSize: 12.5, fontWeight: "800" },
+  smallActionBtn: { flexDirection: "row", alignItems: "center", gap: 6, height: 44, paddingHorizontal: 16, borderRadius: 10 },
+  smallActionText: { fontSize: 14, fontWeight: "800" },
 
   referralRow: { flexDirection: "row", alignItems: "center" },
-  referralPoints: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: COLORS.goldSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  referralPoints: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: COLORS.goldSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 },
   referralPointsText: { fontSize: 13, fontWeight: "800", color: COLORS.gold },
 
-  statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  statusPillText: { fontSize: 11, fontWeight: "800" },
+  statusPill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, height: 24, borderRadius: 8 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusPillText: { fontSize: 12, fontWeight: "700" },
 
   // Estatísticas (grelha)
-  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 16 },
-  statsTile: {
-    width: "48%", flexGrow: 1, backgroundColor: COLORS.field, borderRadius: 16,
-    borderWidth: 1, borderColor: COLORS.border, paddingVertical: 16, paddingHorizontal: 14,
-  },
-  statsTileValue: { fontSize: 26, fontWeight: "800" },
-  statsTileLabel: { fontSize: 12.5, color: COLORS.muted, fontWeight: "600", marginTop: 4 },
-  statsNote: { width: "100%", fontSize: 12.5, color: COLORS.muted, lineHeight: 19, textAlign: "center", marginTop: 4, paddingHorizontal: 8 },
+  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, paddingHorizontal: 16, paddingTop: 12 },
+  statsTile: { width: "47%", flexGrow: 1, borderRadius: 12, backgroundColor: COLORS.white, paddingVertical: 16, paddingHorizontal: 14 },
+  statsTileValue: { fontSize: 24, fontWeight: "800" },
+  statsTileLabel: { fontSize: 14, color: COLORS.muted, fontWeight: "600", marginTop: 4 },
+  statsNote: { width: "100%", fontSize: 14, color: COLORS.muted, lineHeight: 19, textAlign: "center", marginTop: 4, paddingHorizontal: 8 },
 
   // Sourcing
-  sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  formBlock: { gap: 14, padding: 16, backgroundColor: COLORS.field, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 12 },
+  formBlock: { gap: 14, padding: 16, marginHorizontal: 16, marginTop: 12, borderRadius: 12, backgroundColor: COLORS.white },
   blockTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text },
-  blockSubtitle: { fontSize: 12.5, color: COLORS.muted, marginTop: 2 },
-  smallPill: { height: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center" },
+  blockSubtitle: { fontSize: 14, color: COLORS.muted, marginTop: 2 },
+  smallPill: { height: 44, paddingHorizontal: 14, borderRadius: 10, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center" },
   smallPillText: { fontSize: 13, fontWeight: "800", color: "#FFFFFF" },
 
   // Estado vazio
-  emptyState: { alignItems: "center", paddingVertical: 48, paddingHorizontal: 28 },
-  emptyIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: COLORS.soft, alignItems: "center", justifyContent: "center", marginBottom: 12 },
-  emptyMessage: { fontSize: 15, fontWeight: "800", color: COLORS.text, textAlign: "center" },
-  emptySub: { fontSize: 13, color: COLORS.muted, marginTop: 6, textAlign: "center", lineHeight: 19 },
+  emptyState: { alignItems: "center", paddingVertical: 36, paddingHorizontal: 24, marginHorizontal: 16, marginTop: 12, borderRadius: 12, backgroundColor: COLORS.white },
+  emptyIcon: { width: 52, height: 52, borderRadius: 10, backgroundColor: COLORS.soft, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  emptyMessage: { fontSize: 16, fontWeight: "800", color: COLORS.text, textAlign: "center" },
+  emptySub: { fontSize: 14, color: COLORS.muted, marginTop: 6, textAlign: "center", lineHeight: 19 },
 
   // Formulários
-  fieldLabel: { fontSize: 13.5, fontWeight: "700", color: COLORS.text, marginBottom: 7 },
-  fieldRequired: { fontSize: 11, fontWeight: "600", color: COLORS.primary },
-  fieldInput: {
-    height: 46, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12,
-    paddingHorizontal: 13, fontSize: 14, color: COLORS.text, backgroundColor: COLORS.field,
-  },
+  fieldLabel: { fontSize: 14, fontWeight: "700", color: COLORS.text, marginBottom: 7 },
+  fieldRequired: { fontSize: 12, fontWeight: "600", color: COLORS.primary },
+  fieldInput: { height: 48, borderWidth: 1, borderColor: COLORS.border, borderRadius: 10, paddingHorizontal: 14, fontSize: 16, color: COLORS.text, backgroundColor: COLORS.white },
   fieldInputFocused: { borderColor: COLORS.primary, backgroundColor: "#FFFFFF" },
 
-  primaryBtn: {
-    height: 44, borderRadius: 999, backgroundColor: COLORS.primary,
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-  },
-  primaryBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
-  pillOutline: {
-    height: 44, borderRadius: 999, borderWidth: 1, borderColor: COLORS.border,
-    backgroundColor: COLORS.white, alignItems: "center", justifyContent: "center",
-  },
+  primaryBtn: { height: 48, borderRadius: 10, backgroundColor: COLORS.primary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  primaryBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+  pillOutline: { height: 48, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.white, alignItems: "center", justifyContent: "center" },
   pillOutlineText: { fontSize: 15, fontWeight: "700", color: COLORS.text },
 
   // Rodapé
   footer: { alignItems: "center", marginTop: 28, gap: 3 },
-  footerText: { fontSize: 11.5, color: "#8A968C" },
+  footerText: { fontSize: 12, color: COLORS.muted },
   footerBrand: { fontWeight: "800", color: COLORS.dark, letterSpacing: 0.5 },
 
   // Modais
-  modalOverlay: { flex: 1, backgroundColor: "rgba(10,40,20,0.5)", justifyContent: "flex-end" },
-  sheetPanel: { backgroundColor: COLORS.white, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 12 },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(30,42,36,0.5)", justifyContent: "flex-end" },
+  sheetPanel: { backgroundColor: COLORS.white, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 18, paddingTop: 12 },
   sheetHandle: { width: 42, height: 5, borderRadius: 3, backgroundColor: COLORS.border, alignSelf: "center", marginBottom: 18 },
   settingsTitle: { fontSize: 20, fontWeight: "800", color: COLORS.text, marginBottom: 14 },
   settingsLanguageLabel: { fontSize: 13, fontWeight: "700", color: COLORS.muted, marginBottom: 8 },
   languageOptions: { flexDirection: "row", gap: 8, marginBottom: 8 },
-  languageOption: { flex: 1, minHeight: 42, alignItems: "center", justifyContent: "center", paddingHorizontal: 8, borderRadius: 999, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.white },
+  languageOption: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.white },
   languageOptionSelected: { borderColor: COLORS.primary, backgroundColor: COLORS.soft },
-  languageOptionText: { fontSize: 12, fontWeight: "700", color: COLORS.muted, textAlign: "center" },
+  languageOptionText: { fontSize: 13, fontWeight: "700", color: COLORS.muted, textAlign: "center" },
   languageOptionTextSelected: { color: COLORS.primary },
-  settingsRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
-  settingsIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.soft, alignItems: "center", justifyContent: "center" },
+  settingsRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  settingsIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: COLORS.soft, alignItems: "center", justifyContent: "center" },
   settingsRowText: { flex: 1, fontSize: 15, color: COLORS.text, fontWeight: "700" },
 });

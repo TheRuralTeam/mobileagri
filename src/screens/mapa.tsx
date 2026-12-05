@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import React, {
   useCallback,
   useEffect,
@@ -18,7 +19,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
   Dimensions,
@@ -49,7 +49,7 @@ const COLORS = {
   text: "#16231C",
   muted: "#78877D",
   faint: "#AEB8AC",
-  line: "#E8ECE6",
+  line: "#E6EBE6",
   field: "#F4F6F2",
   background: "#F3F6F2",
   white: "#FFFEFC",
@@ -58,32 +58,6 @@ const COLORS = {
   blue: "#2F6DB5",
   blueSoft: "#E8EFF8",
   danger: "#DD5138",
-};
-
-// Sombra quase nula, igual ao cartão do feed
-const SHADOW_FLAT = {
-  shadowColor: "#16231C",
-  shadowOpacity: 0.04,
-  shadowRadius: 4,
-  shadowOffset: { width: 0, height: 1 },
-  elevation: 1,
-};
-
-// Para elementos que flutuam sobre o mapa (precisam de um pouco mais de separação)
-const SHADOW_FLOAT = {
-  shadowColor: "#16231C",
-  shadowOpacity: 0.1,
-  shadowRadius: 8,
-  shadowOffset: { width: 0, height: 2 },
-  elevation: 3,
-};
-
-const SHADOW_UP = {
-  shadowColor: "#16231C",
-  shadowOpacity: 0.08,
-  shadowRadius: 10,
-  shadowOffset: { width: 0, height: -2 },
-  elevation: 6,
 };
 
 /* =====================================================================
@@ -232,7 +206,7 @@ const MAP_HTML = `<!DOCTYPE html>
   .al-tip {
     background:#16231C !important; color:#fff !important; border:none !important;
     font-weight:700 !important; font-size:11px !important; padding:5px 9px !important;
-    border-radius:6px !important; box-shadow:0 2px 8px rgba(22,35,28,0.25) !important;
+    border-radius:6px !important; box-shadow:none !important;
   }
   .al-tip::before { border-top-color:#16231C !important; }
 </style>
@@ -291,8 +265,7 @@ const MAP_HTML = `<!DOCTYPE html>
         'stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">' + (SVG[kind] || '') + '</svg>';
       return '<div style="width:' + size + 'px;height:' + size + 'px;background:' + color +
         ';border:2.5px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);' +
-        'display:flex;align-items:center;justify-content:center;' +
-        'box-shadow:0 3px 10px rgba(22,35,28,0.28);">' +
+        'display:flex;align-items:center;justify-content:center;">' +
         '<div style="transform:rotate(45deg);display:flex;align-items:center;justify-content:center;">' + svg + '</div></div>';
     }
 
@@ -339,7 +312,7 @@ const MAP_HTML = `<!DOCTYPE html>
         }).addTo(map);
         var icon = L.divIcon({
           className: 'al-pin',
-          html: '<div style="width:18px;height:18px;background:#2F6DB5;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 6px rgba(22,35,28,0.3);"></div>',
+          html: '<div style="width:18px;height:18px;background:#2F6DB5;border:3px solid #fff;border-radius:50%;"></div>',
           iconSize: [18, 18], iconAnchor: [9, 9]
         });
         userMarker = L.marker([lat, lng], { icon: icon, zIndexOffset: 900 }).addTo(map);
@@ -1107,8 +1080,10 @@ export default function MapaScreen() {
         </View>
 
         <View style={styles.searchBox}>
-          <Icon name="search" size={18} color={COLORS.muted} />
-          <TextInput
+          <View style={styles.searchBoxIcon}>
+            <Icon name="search" size={18} color={COLORS.primary} />
+          </View>
+          <TextField
             style={styles.searchInput}
             value={search}
             onChangeText={runSearch}
@@ -1181,12 +1156,10 @@ export default function MapaScreen() {
                 onPress={() => toggleLayer(layer.kind)}
                 activeOpacity={0.85}
               >
-                <Icon
-                  name={layer.icon}
-                  size={15}
-                  color={active ? "#FFFFFF" : layer.color}
-                />
-                <Text style={[styles.layerText, active && { color: "#FFFFFF" }]}>
+                <View style={[styles.layerIcon, active && { backgroundColor: COLORS.white }]}>
+                  <Icon name={layer.icon} size={15} color={layer.color} />
+                </View>
+                <Text numberOfLines={1} style={[styles.layerText, active && { color: "#FFFFFF" }]}>
                   {layer.label}
                 </Text>
                 <View
@@ -1598,7 +1571,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.line,
-    ...SHADOW_FLOAT,
   },
   // Mesmo botão do ícone de mapa do ProductCard
   backBtn: {
@@ -1624,16 +1596,24 @@ const styles = StyleSheet.create({
 
   // PESQUISA
   searchBox: {
-    height: 46,
+    height: 54,
     borderRadius: 12,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.line,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
+    paddingLeft: 7,
+    paddingRight: 14,
     gap: 10,
-    ...SHADOW_FLOAT,
+  },
+  searchBoxIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: COLORS.tint,
+    alignItems: "center",
+    justifyContent: "center",
   },
   searchInput: { flex: 1, fontSize: 14, color: COLORS.text, padding: 0 },
   searchStatus: { color: COLORS.muted, fontSize: 11, fontWeight: "600" },
@@ -1643,7 +1623,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.line,
     overflow: "hidden",
-    ...SHADOW_FLOAT,
   },
   searchRow: { flexDirection: "row", alignItems: "center", padding: 12, gap: 10 },
   searchIcon: {
@@ -1663,14 +1642,24 @@ const styles = StyleSheet.create({
   layerChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    height: 36,
-    paddingHorizontal: 12,
+    alignSelf: "flex-start",
+    flexShrink: 0,
+    gap: 8,
+    height: 44,
+    paddingLeft: 5,
+    paddingRight: 10,
     borderRadius: 10,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.line,
-    ...SHADOW_FLOAT,
+  },
+  layerIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: COLORS.tint,
+    alignItems: "center",
+    justifyContent: "center",
   },
   layerText: { fontSize: 12.5, fontWeight: "800", color: COLORS.text },
   layerCount: {
@@ -1697,7 +1686,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.goldSoft,
     borderWidth: 1,
     borderColor: COLORS.gold,
-    ...SHADOW_FLOAT,
   },
   locBannerText: { flex: 1, fontSize: 12.5, color: COLORS.text, fontWeight: "600" },
   locBannerAction: { fontSize: 13, fontWeight: "800", color: COLORS.primaryDark },
@@ -1713,7 +1701,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
     borderColor: COLORS.line,
-    ...SHADOW_FLOAT,
   },
 
   // FOLHAS
@@ -1730,7 +1717,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.line,
     paddingHorizontal: 18,
     paddingTop: 10,
-    ...SHADOW_UP,
   },
   pickSheet: { borderTopWidth: 3, borderTopColor: COLORS.gold },
   sheetModal: {
@@ -1834,7 +1820,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 10,
     backgroundColor: COLORS.primary,
-    ...SHADOW_FLOAT,
   },
 
   // LISTA
@@ -1904,7 +1889,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.line,
-    ...SHADOW_FLOAT,
   },
   overlay: {
     ...StyleSheet.absoluteFill,
@@ -1920,7 +1904,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.line,
     alignItems: "center",
-    ...SHADOW_FLAT,
   },
   overlayTitle: { fontSize: 15, fontWeight: "900", color: COLORS.text, marginTop: 14 },
   overlaySub: { fontSize: 12.5, color: COLORS.muted, marginTop: 4 },

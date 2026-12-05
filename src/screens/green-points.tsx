@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
@@ -11,7 +12,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -641,12 +641,12 @@ export default function GreenPointsScreen() {
           <View style={styles.adminSection}>
             <Text style={styles.sectionTitle}>{t('greenPoints.adminTitle')}</Text>
             <Text style={styles.caption}>{t('greenPoints.adminDescription')}</Text>
-            <TextInput style={styles.input} value={pointName} onChangeText={setPointName} placeholder={t('greenPoints.pointName')} />
+            <TextField style={styles.input} value={pointName} onChangeText={setPointName} placeholder={t('greenPoints.pointName')} />
             <View style={styles.inputRow}>
-              <TextInput style={[styles.input, styles.halfInput]} value={province} onChangeText={setProvince} placeholder={t('greenPoints.province')} />
-              <TextInput style={[styles.input, styles.halfInput]} value={municipality} onChangeText={setMunicipality} placeholder={t('greenPoints.municipality')} />
+              <TextField style={[styles.input, styles.halfInput]} value={province} onChangeText={setProvince} placeholder={t('greenPoints.province')} />
+              <TextField style={[styles.input, styles.halfInput]} value={municipality} onChangeText={setMunicipality} placeholder={t('greenPoints.municipality')} />
             </View>
-            <TextInput style={styles.input} value={address} onChangeText={setAddress} placeholder={t('greenPoints.address')} />
+            <TextField style={styles.input} value={address} onChangeText={setAddress} placeholder={t('greenPoints.address')} />
               <Text style={styles.label}>{t('greenPoints.locationMapTitle')}</Text>
               <Text style={styles.caption}>{t('greenPoints.locationMapHint')}</Text>
               <View style={styles.locationPicker}>
@@ -671,7 +671,7 @@ export default function GreenPointsScreen() {
                   </View>
                 )}
               </View>
-              <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholder={t('greenPoints.phone')} keyboardType="phone-pad" />
+              <TextField style={styles.input} value={phone} onChangeText={setPhone} placeholder={t('greenPoints.phone')} keyboardType="phone-pad" />
             <TouchableOpacity style={styles.adminButton} onPress={createPoint} disabled={savingAdmin}>
               <Text style={styles.adminButtonText}>{savingAdmin ? t('greenPoints.saving') : t('greenPoints.createPoint')}</Text>
             </TouchableOpacity>
@@ -709,7 +709,7 @@ export default function GreenPointsScreen() {
                   {selectedCatalogProduct ? (
                     <>
                       {selectedCatalogProduct === CUSTOM_PRODUCT ? (
-                      <TextInput style={styles.input} value={itemName} onChangeText={setItemName} placeholder={t('greenPoints.productName')} />
+                      <TextField style={styles.input} value={itemName} onChangeText={setItemName} placeholder={t('greenPoints.productName')} />
                       ) : null}
                       <TouchableOpacity style={styles.photoButton} onPress={() => void pickCustomProductImage()}>
                         {customProductImage ? (
@@ -731,13 +731,13 @@ export default function GreenPointsScreen() {
                       <Text style={styles.caption}>{t('greenPoints.uploadProductImageRequired')}</Text>
                     </>
                   ) : null}
-                  <TextInput style={styles.input} value={itemDescription} onChangeText={setItemDescription} placeholder={t('greenPoints.productDescription')} />
+                  <TextField style={styles.input} value={itemDescription} onChangeText={setItemDescription} placeholder={t('greenPoints.productDescription')} />
                   <View style={styles.inputRow}>
-                    <TextInput style={[styles.input, styles.thirdInput]} value={price} onChangeText={setPrice} placeholder={t('greenPoints.price')} keyboardType="decimal-pad" />
-                    <TextInput style={[styles.input, styles.thirdInput]} value={marketPrice} onChangeText={setMarketPrice} placeholder={t('greenPoints.marketPrice')} keyboardType="decimal-pad" />
-                    <TextInput style={[styles.input, styles.thirdInput]} value={stock} onChangeText={setStock} placeholder={t('greenPoints.stock')} keyboardType="decimal-pad" />
+                    <TextField style={[styles.input, styles.thirdInput]} value={price} onChangeText={setPrice} placeholder={t('greenPoints.price')} keyboardType="decimal-pad" />
+                    <TextField style={[styles.input, styles.thirdInput]} value={marketPrice} onChangeText={setMarketPrice} placeholder={t('greenPoints.marketPrice')} keyboardType="decimal-pad" />
+                    <TextField style={[styles.input, styles.thirdInput]} value={stock} onChangeText={setStock} placeholder={t('greenPoints.stock')} keyboardType="decimal-pad" />
                   </View>
-                  <TextInput style={styles.input} value={unit} onChangeText={setUnit} placeholder={t('greenPoints.unit')} />
+                  <TextField style={styles.input} value={unit} onChangeText={setUnit} placeholder={t('greenPoints.unit')} />
                   <TouchableOpacity style={styles.adminButton} onPress={() => void createProduct()} disabled={savingAdmin}>
                     <Text style={styles.adminButtonText}>{savingAdmin ? t('greenPoints.saving') : t('greenPoints.addProduct')}</Text>
                   </TouchableOpacity>
@@ -919,11 +919,11 @@ export default function GreenPointsScreen() {
               <>
                 <Text style={styles.productName}>{editingProduct.product_name}</Text>
                 <Text style={styles.label}>{t('greenPoints.price')}</Text>
-                <TextInput style={styles.input} value={editPrice} onChangeText={setEditPrice} keyboardType="decimal-pad" />
+                <TextField style={styles.input} value={editPrice} onChangeText={setEditPrice} keyboardType="decimal-pad" />
                 <Text style={styles.label}>{t('greenPoints.marketPrice')}</Text>
-                <TextInput style={styles.input} value={editMarketPrice} onChangeText={setEditMarketPrice} keyboardType="decimal-pad" />
+                <TextField style={styles.input} value={editMarketPrice} onChangeText={setEditMarketPrice} keyboardType="decimal-pad" />
                 <Text style={styles.label}>{t('greenPoints.stock')}</Text>
-                <TextInput style={styles.input} value={editStock} onChangeText={setEditStock} keyboardType="decimal-pad" />
+                <TextField style={styles.input} value={editStock} onChangeText={setEditStock} keyboardType="decimal-pad" />
                 <TouchableOpacity style={styles.adminButton} onPress={() => void saveProductEdits()} disabled={savingAdmin}>
                   <Text style={styles.adminButtonText}>{savingAdmin ? t('greenPoints.saving') : t('greenPoints.saveProduct')}</Text>
                 </TouchableOpacity>
@@ -946,7 +946,7 @@ export default function GreenPointsScreen() {
                 <Text style={styles.productName}>{selectedProduct.product_name}</Text>
                 <Text style={styles.productDetails}>{t('greenPoints.total')}: {money(Number(selectedProduct.price) * Number(quantity || 0))} Kz</Text>
                 <Text style={styles.label}>{t('greenPoints.quantity')}</Text>
-                <TextInput style={styles.input} value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" />
+                <TextField style={styles.input} value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" />
                 <Text style={styles.label}>{t('greenPoints.pickupDate')}</Text>
                 <View style={styles.inputRow}>
                   {(['today', 'tomorrow'] as const).map((day) => (

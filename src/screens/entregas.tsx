@@ -2,22 +2,30 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
+    ActivityIndicator,
     Alert,
+    Animated,
+    Easing,
+    LayoutAnimation,
     Linking,
+    Platform,
+    Pressable,
+    PressableProps,
     RefreshControl,
     ScrollView,
     StatusBar,
     StyleSheet,
     Text,
-    TouchableOpacity,
+    StyleProp,
+    UIManager,
     View,
+    ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Icon from '../components/Icon';
-import BottomToolbar from '../components/BottomToolbar';
 import MapViewer, { MapViewerCoords } from '../components/MapViewer';
 import RoleGuard from '../components/RoleGuard';
 import ProcessingScreen from '../components/ProcessingScreen';
@@ -32,10 +40,10 @@ const COLORS = {
   text: '#16231C',
   muted: '#78877D',
   faint: '#AEB8AC',
-  line: '#E8ECE6',
-  field: '#F4F6F2',
-  background: '#F3F6F2',
-  white: '#FFFEFC',
+  line: '#E9EDE9',
+  field: '#F7F9F7',
+  background: '#FFFFFF',
+  white: '#FFFFFF',
   gold: '#B9741A',
   goldSoft: '#FBEBD3',
   blue: '#2F6DB5',
@@ -44,14 +52,11 @@ const COLORS = {
   dangerSoft: '#FBEAE6',
 };
 
-// Sombra quase nula, igual ao cartão do feed
-const SHADOW_FLAT = {
-  shadowColor: '#16231C',
-  shadowOpacity: 0.04,
-  shadowRadius: 4,
-  shadowOffset: { width: 0, height: 1 },
-  elevation: 1,
-};
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const animateLayout = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 
 interface FreightLoad {
   id: string;
@@ -111,16 +116,58 @@ const distanceKm = (a: MapViewerCoords, b: MapViewerCoords) => {
   return 6371 * 2 * Math.atan2(Math.sqrt(arc), Math.sqrt(1 - arc));
 };
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+// Botão que encolhe suavemente ao toque.
+function Tap({ style, children, ...props }: Omit<PressableProps, 'style' | 'children'> & { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const [scale] = useState(() => new Animated.Value(1));
+  const spring = (toValue: number) =>
+    Animated.spring(scale, { toValue, speed: 30, bounciness: 4, useNativeDriver: true }).start();
+  return (
+    <AnimatedPressable
+      {...props}
+      onPressIn={() => spring(0.96)}
+      onPressOut={() => spring(1)}
+      style={[style, { transform: [{ scale }] }]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}
+
+// Entrada suave dos cartões, um a seguir ao outro.
+function FadeIn({ index, children }: { index: number; children: ReactNode }) {
+  const [progress] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 320,
+      delay: Math.min(index, 5) * 60,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [index, progress]);
+  return (
+    <Animated.View
+      style={{ opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 function CargasScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [userId, setUserId] = useState<string | null>(null);
   const [capacity, setCapacity] = useState<number | null>(null);
   const [loads, setLoads] = useState<FreightLoad[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [driverLocation, setDriverLocation] = useState<MapViewerCoords | null>(null);
   const [routeLoad, setRouteLoad] = useState<FreightLoad | null>(null);
-  const [locationStatus, setLocationStatus] = useState<'loading' | 'ready' | 'denied' | 'disabled' | 'unavailable'>('loading');
+  const [locationStatus, setLocationStatus] = useState<'idle' | 'loading' | 'ready' | 'denied' | 'disabled' | 'unavailable'>('idle');
   const [locationCanAskAgain, setLocationCanAskAgain] = useState(true);
+  const [locationRequested, setLocationRequested] = useState(false);
   const [trackingPublishError, setTrackingPublishError] = useState<string | null>(null);
   const [backgroundTrackingEnabled, setBackgroundTrackingEnabled] = useState(false);
   const [locationAttempt, setLocationAttempt] = useState(0);
@@ -128,6 +175,13 @@ function CargasScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<'disponiveis' | 'minhas'>('disponiveis');
+  const [segmentWidth, setSegmentWidth] = useState(0);
+  const [slide] = useState(() => new Animated.Value(0));
+  const indicatorWidth = segmentWidth / 2;
+
+  useEffect(() => {
+    Animated.spring(slide, { toValue: tab === 'minhas' ? 1 : 0, speed: 16, bounciness: 5, useNativeDriver: true }).start();
+  }, [slide, tab]);
   const activeLoad = loads.find(
     (load) => load.driver_id === userId && load.status === 'in_transit',
   );
@@ -148,18 +202,49 @@ function CargasScreen() {
     return false;
   };
 
-  const fetchLoads = useCallback(async () => {
+  const fetchLoads = useCallback(async (driverId?: string) => {
     try {
-      const { data, error } = await supabase
-        .from('freight_loads')
-        .select('*')
-        .order('pickup_date', { ascending: true, nullsFirst: false })
-        .limit(80);
-      if (error) throw error;
-      setLoads((data || []) as FreightLoad[]);
-    } catch (e) {
-      console.warn(e);
-      Alert.alert('Erro', 'Não foi possível carregar as cargas.');
+      let currentDriverId = driverId;
+      if (!currentDriverId) {
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        currentDriverId = user?.id;
+      }
+
+      if (!currentDriverId) {
+        setLoads([]);
+        setLoadError('A sessão expirou. Inicie sessão novamente para ver as cargas.');
+        return;
+      }
+
+      const [availableResult, assignedResult] = await Promise.all([
+        supabase
+          .from('freight_loads')
+          .select('*')
+          .eq('status', 'open')
+          .is('driver_id', null)
+          .order('pickup_date', { ascending: true, nullsFirst: false })
+          .limit(100),
+        supabase
+          .from('freight_loads')
+          .select('*')
+          .eq('driver_id', currentDriverId)
+          .order('pickup_date', { ascending: false, nullsFirst: false })
+          .limit(100),
+      ]);
+      if (availableResult.error) throw availableResult.error;
+      if (assignedResult.error) throw assignedResult.error;
+
+      const uniqueLoads = new Map<string, FreightLoad>();
+      for (const load of [...(availableResult.data ?? []), ...(assignedResult.data ?? [])]) {
+        uniqueLoads.set(load.id, load as FreightLoad);
+      }
+      animateLayout();
+      setLoads([...uniqueLoads.values()]);
+      setLoadError(null);
+    } catch (error) {
+      console.error('[Cargas] Não foi possível carregar as cargas:', error);
+      setLoadError('Não foi possível carregar as cargas. Verifique a ligação e tente novamente.');
     }
   }, []);
 
@@ -183,24 +268,38 @@ function CargasScreen() {
   }, [activeTrackingLoadIds, userId]);
 
   const bootstrap = useCallback(async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    setUserId(user?.id ?? null);
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!user) {
+        setUserId(null);
+        setCapacity(null);
+        setLoads([]);
+        setLoadError('A sessão expirou. Inicie sessão novamente para ver as cargas.');
+        return;
+      }
 
-    if (user?.id) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('load_capacity_kg')
-        .eq('id', user.id)
-        .maybeSingle();
-      const rawCapacity = profile?.load_capacity_kg ?? user.user_metadata?.load_capacity_kg;
+      setUserId(user.id);
+      const [{ data: profile, error: profileError }, { data: userProfile, error: userProfileError }] = await Promise.all([
+        supabase.from('profiles').select('load_capacity_kg').eq('id', user.id).maybeSingle(),
+        supabase.from('users').select('load_capacity_kg').eq('id', user.id).maybeSingle(),
+      ]);
+      if (profileError) console.warn('[Cargas] Não foi possível ler a capacidade no perfil:', profileError);
+      if (userProfileError) console.warn('[Cargas] Não foi possível ler a capacidade do utilizador:', userProfileError);
+      const rawCapacity =
+        profile?.load_capacity_kg ??
+        userProfile?.load_capacity_kg ??
+        user.user_metadata?.load_capacity_kg;
       const parsedCapacity = Number(rawCapacity);
       setCapacity(Number.isFinite(parsedCapacity) && parsedCapacity > 0 ? parsedCapacity : null);
-    }
 
-    await fetchLoads();
-    setLoading(false);
+      await fetchLoads(user.id);
+    } catch (error) {
+      console.error('[Cargas] Não foi possível preparar a Central do motorista:', error);
+      setLoadError('Não foi possível verificar a sessão ou carregar as cargas. Tente novamente.');
+    } finally {
+      setLoading(false);
+    }
   }, [fetchLoads]);
 
   useEffect(() => {
@@ -219,7 +318,7 @@ function CargasScreen() {
     };
 
     const trackLocation = async () => {
-      if (loading || !userId) return;
+      if (loading || !userId || !locationRequested) return;
       setLocationStatus('loading');
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!active) return;
@@ -272,7 +371,7 @@ function CargasScreen() {
       active = false;
       subscription?.remove();
     };
-  }, [activeTrackingLoadIds, backgroundTrackingEnabled, locationAttempt, publishDriverLocation, loading, userId]);
+  }, [activeTrackingLoadIds, backgroundTrackingEnabled, locationAttempt, locationRequested, publishDriverLocation, loading, userId]);
 
   const enableBackgroundTracking = async () => {
     try {
@@ -353,6 +452,7 @@ function CargasScreen() {
       Linking.openSettings().catch(() => {});
       return;
     }
+    setLocationRequested(true);
     setLocationAttempt((attempt) => attempt + 1);
   };
 
@@ -416,6 +516,7 @@ function CargasScreen() {
   const openCount = loads.filter(
     (l) => l.status === 'open' && !l.driver_id && capacity != null && l.weight_kg <= capacity,
   ).length;
+  const availableCount = loads.filter((l) => l.status === 'open' && !l.driver_id).length;
   const mineCount = loads.filter((l) => l.driver_id && l.driver_id === userId).length;
 
   if (loading) return <ProcessingScreen />;
@@ -424,6 +525,23 @@ function CargasScreen() {
     <View style={styles.screen}>
       <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
 
+
+      {/* Cabeçalho fixo */}
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <Tap
+          onPress={() => router.push('/profile')}
+          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Voltar"
+        >
+          <Icon name="arrow-left" size={19} color={COLORS.text} />
+        </Tap>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle} numberOfLines={1}>Central do motorista</Text>
+          <Text style={styles.headerSub}>Fretes e entregas</Text>
+        </View>
+      </View>
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 96 }}
@@ -431,39 +549,32 @@ function CargasScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} />
         }
       >
-        {/* Header */}
-        <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-          <TouchableOpacity
-            onPress={() => router.push('/profile')}
-            style={styles.backBtn}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Voltar"
-          >
-            <Icon name="arrow-left" size={19} color={COLORS.text} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            Central do motorista
-          </Text>
-        </View>
-
         <View style={styles.body}>
-          {/* Cartão de resumo */}
-          <View style={styles.heroCard}>
-            <View style={styles.heroIcon}>
-              <Icon name="truck" size={24} color="#FFFFFF" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.heroTitle}>
-                {capacity
-                  ? `${new Intl.NumberFormat('pt-AO').format(capacity)} kg de capacidade`
-                  : 'Fretes disponíveis'}
-              </Text>
-              <Text style={styles.heroSub}>
-                {openCount} {openCount === 1 ? 'carga disponível' : 'cargas disponíveis'} agora
-              </Text>
-            </View>
+          {/* Resumo */}
+          <View style={styles.summary}>
+            {[
+              { label: 'Capacidade', value: capacity ? `${new Intl.NumberFormat('pt-AO').format(capacity)} kg` : '—' },
+              { label: 'Compatíveis', value: String(openCount) },
+              { label: 'Minhas', value: String(mineCount) },
+            ].map((item, i) => (
+              <View key={item.label} style={[styles.summaryItem, i > 0 && styles.summaryDivider]}>
+                <Text style={styles.metaLabel}>{item.label}</Text>
+                <Text style={styles.summaryValue} numberOfLines={1} adjustsFontSizeToFit>{item.value}</Text>
+              </View>
+            ))}
           </View>
+
+          {capacity == null && availableCount > 0 && (
+            <View style={styles.warnBox}>
+              <Icon name="alert-circle" size={16} color={COLORS.gold} />
+              <Text style={styles.warnText}>
+                Há {availableCount} {availableCount === 1 ? 'carga aberta' : 'cargas abertas'}, mas falta registar a capacidade do veículo para aceitar.
+              </Text>
+              <Tap onPress={() => router.push('/profile')} accessibilityRole="button">
+                <Text style={styles.locationNoticeAction}>Perfil</Text>
+              </Tap>
+            </View>
+          )}
 
           {activeLoad && (
             <View style={styles.activeTripCard}>
@@ -491,23 +602,34 @@ function CargasScreen() {
                 </Text>
               )}
               {!backgroundTrackingEnabled && (
-                <TouchableOpacity
+                <Tap
                   style={styles.backgroundTrackingButton}
                   onPress={enableBackgroundTracking}
-                  activeOpacity={0.85}
                 >
                   <Icon name="pin" size={14} color={COLORS.primary} />
                   <Text style={styles.backgroundTrackingText}>Ativar rastreio com a app minimizada</Text>
-                </TouchableOpacity>
+                </Tap>
               )}
-              <TouchableOpacity
+              <Tap
                 style={styles.trackButton}
                 onPress={() => router.push({ pathname: '/rastreamento/[id]', params: { id: activeLoad.id } })}
-                activeOpacity={0.85}
               >
                 <Text style={styles.trackButtonText}>Ver acompanhamento da carga</Text>
                 <Icon name="arrow-right" size={16} color={COLORS.primary} />
-              </TouchableOpacity>
+              </Tap>
+            </View>
+          )}
+
+          {loadError && (
+            <View style={styles.loadError}>
+              <Icon name="alert-circle" size={18} color={COLORS.danger} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.loadErrorTitle}>Não foi possível atualizar as cargas</Text>
+                <Text style={styles.loadErrorText}>{loadError}</Text>
+              </View>
+              <Tap onPress={() => void fetchLoads()} accessibilityRole="button">
+                <Text style={styles.locationNoticeAction}>Tentar</Text>
+              </Tap>
             </View>
           )}
 
@@ -515,44 +637,63 @@ function CargasScreen() {
             <View style={styles.locationNotice}>
               <Icon name="pin" size={17} color={COLORS.gold} />
               <Text style={styles.locationNoticeText}>
-                {locationStatus === 'denied'
+                {locationStatus === 'idle'
+                  ? 'A localização é opcional. Ative-a para ordenar as cargas pela proximidade.'
+                  : locationStatus === 'denied'
                   ? 'Ative a localização para ordenar as cargas mais próximas.'
                   : locationStatus === 'disabled'
                     ? 'A localização do dispositivo está desligada.'
                     : 'Não foi possível obter a localização para ordenar as cargas.'}
               </Text>
-              <TouchableOpacity onPress={handleLocationNotice} hitSlop={8}>
+              <Tap onPress={handleLocationNotice} hitSlop={8}>
                 <Text style={styles.locationNoticeAction}>
-                  {locationStatus === 'denied' && !locationCanAskAgain ? 'Definições' : 'Tentar novamente'}
+                  {locationStatus === 'idle'
+                    ? 'Ativar localização'
+                    : locationStatus === 'denied' && !locationCanAskAgain
+                      ? 'Definições'
+                      : 'Tentar novamente'}
                 </Text>
-              </TouchableOpacity>
+              </Tap>
             </View>
           )}
 
           {/* Separadores */}
-          <View style={styles.segment}>
+          <View style={styles.segment} onLayout={(e) => setSegmentWidth(e.nativeEvent.layout.width)}>
             {(['disponiveis', 'minhas'] as const).map((k) => {
               const active = tab === k;
-              const count = k === 'disponiveis' ? openCount : mineCount;
+              const count = k === 'disponiveis' ? availableCount : mineCount;
               return (
-                <TouchableOpacity
+                <Tap
                   key={k}
                   onPress={() => setTab(k)}
-                  activeOpacity={0.85}
-                  style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                  style={styles.segmentBtn}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
                 >
-                  <Text style={[styles.segmentText, active && { color: '#FFFFFF' }]}>
+                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
                     {k === 'disponiveis' ? 'Disponíveis' : 'As minhas cargas'}
                   </Text>
-                  <View style={[styles.segmentCount, active && { backgroundColor: 'rgba(255,255,255,0.25)' }]}>
-                    <Text style={[styles.segmentCountText, active && { color: '#FFFFFF' }]}>{count}</Text>
+                  <View style={[styles.segmentCount, active && { backgroundColor: COLORS.tint }]}>
+                    <Text style={[styles.segmentCountText, active && { color: COLORS.primary }]}>{count}</Text>
                   </View>
-                </TouchableOpacity>
+                </Tap>
               );
             })}
+            {indicatorWidth > 0 && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.segmentIndicator,
+                  {
+                    width: indicatorWidth,
+                    transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [0, indicatorWidth] }) }],
+                  },
+                ]}
+              />
+            )}
           </View>
 
-          {!loading && visible.length === 0 && (
+          {!loading && !loadError && visible.length === 0 && (
             <View style={styles.emptyCard}>
               <View style={styles.emptyIcon}>
                 <Icon name="package" size={26} color={COLORS.faint} />
@@ -567,7 +708,7 @@ function CargasScreen() {
           )}
 
           {!loading &&
-            visibleLoads.map((load) => {
+            visibleLoads.map((load, index) => {
               const capacityMissing = capacity == null;
               const tooHeavy = capacity != null && load.weight_kg > capacity;
               const origin = toCoords(load.origin_lat, load.origin_lng);
@@ -576,28 +717,25 @@ function CargasScreen() {
               const distanceToOrigin = driverLocation && origin ? distanceKm(driverLocation, origin) : null;
               const st = STATUS_STYLE[load.status] || STATUS_STYLE.open;
               return (
-                <View key={load.id} style={styles.loadCard}>
+                <FadeIn key={`${tab}:${load.id}`} index={index}>
+                <View style={styles.loadCard}>
                   <View style={styles.loadTop}>
-                    <View style={styles.loadIcon}>
-                      <Icon name="package" size={19} color={COLORS.primary} />
-                    </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.loadTitle} numberOfLines={1}>
-                        {load.product_name}
-                      </Text>
                       <View style={[styles.statusPill, { backgroundColor: st.bg }]}>
+                        <View style={[styles.statusDot, { backgroundColor: st.fg }]} />
                         <Text style={[styles.statusPillText, { color: st.fg }]}>
                           {STATUS_LABEL[load.status] || load.status}
                         </Text>
                       </View>
+                      <Text style={styles.loadTitle} numberOfLines={2}>{load.product_name}</Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={styles.priceLabel}>Oferta</Text>
-                      <View style={styles.pricePill}>
-                        <Text style={styles.loadPrice}>{money(load.offered_price, load.currency)}</Text>
-                      </View>
+                      <Text style={styles.metaLabel}>Oferta</Text>
+                      <Text style={styles.loadPrice}>{money(load.offered_price, load.currency)}</Text>
                     </View>
                   </View>
+
+                  <View style={styles.divider} />
 
                   {/* Rota origem → destino */}
                   <View style={styles.route}>
@@ -608,53 +746,43 @@ function CargasScreen() {
                     </View>
                     <View style={{ flex: 1, gap: 14 }}>
                       <View>
-                        <Text style={styles.routeLabel}>Origem</Text>
-                        <Text style={styles.routeText} numberOfLines={2}>
-                          {load.origin_label}
-                        </Text>
+                        <Text style={styles.metaLabel}>Origem</Text>
+                        <Text style={styles.routeText} numberOfLines={2}>{load.origin_label}</Text>
                       </View>
                       <View>
-                        <Text style={styles.routeLabel}>Destino</Text>
-                        <Text style={styles.routeText} numberOfLines={2}>
-                          {load.destination_label}
-                        </Text>
+                        <Text style={styles.metaLabel}>Destino</Text>
+                        <Text style={styles.routeText} numberOfLines={2}>{load.destination_label}</Text>
                       </View>
                     </View>
                   </View>
 
                   {route && (
-                    <TouchableOpacity
-                      style={styles.mapRouteButton}
-                      activeOpacity={0.8}
-                      onPress={() => setRouteLoad(load)}
-                    >
-                      <Icon name="map" size={16} color={COLORS.primary} />
+                    <Tap style={styles.mapRouteButton} onPress={() => setRouteLoad(load)} hitSlop={6}>
+                      <Icon name="map" size={15} color={COLORS.primary} />
                       <Text style={styles.mapRouteText}>Ver rota no mapa</Text>
-                    </TouchableOpacity>
+                    </Tap>
                   )}
 
-                  {/* Detalhes */}
-                  <View style={styles.chipsRow}>
-                    {distanceToOrigin != null && (
-                      <View style={styles.chip}>
-                        <Icon name="navigation" size={14} color={COLORS.primary} />
-                        <Text style={styles.chipText}>≈ {distanceToOrigin.toFixed(1)} km da origem</Text>
-                      </View>
-                    )}
-                    <View style={[styles.chip, tooHeavy && { backgroundColor: COLORS.goldSoft }]}>
-                      <Icon name="layers" size={14} color={tooHeavy ? COLORS.gold : COLORS.muted} />
-                      <Text style={[styles.chipText, tooHeavy && { color: COLORS.gold }]}>
+                  {/* Detalhes em colunas */}
+                  <View style={styles.metaRow}>
+                    <View style={styles.metaItem}>
+                      <Text style={styles.metaLabel}>Peso</Text>
+                      <Text style={[styles.metaValue, tooHeavy && { color: COLORS.gold }]}>
                         {new Intl.NumberFormat('pt-AO').format(load.weight_kg)} kg
                       </Text>
                     </View>
-                    {load.pickup_date && (
-                      <View style={styles.chip}>
-                        <Icon name="clock" size={14} color={COLORS.muted} />
-                        <Text style={styles.chipText}>
-                          Recolha {new Date(load.pickup_date).toLocaleDateString('pt-AO')}
-                        </Text>
-                      </View>
-                    )}
+                    <View style={[styles.metaItem, styles.metaDivider]}>
+                      <Text style={styles.metaLabel}>Recolha</Text>
+                      <Text style={styles.metaValue}>
+                        {load.pickup_date ? new Date(load.pickup_date).toLocaleDateString('pt-AO') : '—'}
+                      </Text>
+                    </View>
+                    <View style={[styles.metaItem, styles.metaDivider]}>
+                      <Text style={styles.metaLabel}>Até à origem</Text>
+                      <Text style={styles.metaValue}>
+                        {distanceToOrigin != null ? `≈ ${distanceToOrigin.toFixed(1)} km` : '—'}
+                      </Text>
+                    </View>
                   </View>
 
                   {(capacityMissing || tooHeavy) && (
@@ -669,45 +797,51 @@ function CargasScreen() {
                   {!!load.notes && <Text style={styles.notes}>{load.notes}</Text>}
 
                   {tab === 'disponiveis' ? (
-                    <TouchableOpacity
+                    <Tap
                       disabled={busyId === load.id || tooHeavy || capacityMissing}
                       onPress={() => accept(load)}
-                      activeOpacity={0.85}
                       style={[styles.actionBtn, (tooHeavy || capacityMissing) && styles.actionBtnDisabled]}
                     >
                       <Text style={[styles.actionText, (tooHeavy || capacityMissing) && { color: COLORS.muted }]}>
                         {capacityMissing ? 'Capacidade em falta' : tooHeavy ? 'Capacidade insuficiente' : busyId === load.id ? 'A aceitar…' : 'Aceitar carga'}
                       </Text>
-                      {!tooHeavy && !capacityMissing && <Icon name="arrow-right" size={17} color="#FFFFFF" />}
-                    </TouchableOpacity>
+                      {busyId === load.id ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : !tooHeavy && !capacityMissing ? (
+                        <Icon name="arrow-right" size={17} color="#FFFFFF" />
+                      ) : null}
+                    </Tap>
                   ) : load.status === 'accepted' || load.status === 'in_transit' ? (
                     <>
-                      <TouchableOpacity
+                      <Tap
                         disabled={busyId === load.id}
                         onPress={() => advance(load)}
-                        activeOpacity={0.85}
                         style={[styles.actionBtn, styles.actionBtnOutline]}
                       >
-                        <Icon
-                          name={load.status === 'accepted' ? 'navigation' : 'check-circle'}
-                          size={17}
-                          color={COLORS.primary}
-                        />
+                        {busyId === load.id ? (
+                          <ActivityIndicator size="small" color={COLORS.primary} />
+                        ) : (
+                          <Icon
+                            name={load.status === 'accepted' ? 'navigation' : 'check-circle'}
+                            size={17}
+                            color={COLORS.primary}
+                          />
+                        )}
                         <Text style={[styles.actionText, { color: COLORS.primary }]}>
                           {busyId === load.id ? 'A atualizar…' : load.status === 'accepted' ? 'Confirmar recolha e iniciar' : 'Confirmar entrega ao comprador'}
                         </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
+                      </Tap>
+                      <Tap
                         onPress={() => router.push({ pathname: '/rastreamento/[id]', params: { id: load.id } })}
                         style={styles.trackButton}
-                        activeOpacity={0.85}
                       >
                         <Text style={styles.trackButtonText}>Acompanhamento e confirmações</Text>
                         <Icon name="arrow-right" size={16} color={COLORS.primary} />
-                      </TouchableOpacity>
+                      </Tap>
                     </>
                   ) : null}
                 </View>
+                </FadeIn>
               );
             })}
         </View>
@@ -723,7 +857,6 @@ function CargasScreen() {
         subtitle={routeLoad ? `${routeLoad.origin_label} → ${routeLoad.destination_label}` : undefined}
         onClose={() => setRouteLoad(null)}
       />
-      <BottomToolbar />
     </View>
   );
 }
@@ -736,46 +869,46 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 18,
-    paddingBottom: 16,
+    paddingBottom: 12,
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.line,
   },
-  // Mesmo botão do ícone de mapa do ProductCard
   backBtn: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.line,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.tint,
   },
-  headerTitle: { flex: 1, fontSize: 19, fontWeight: '900', color: COLORS.text },
+  headerTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  headerSub: { fontSize: 12, color: COLORS.muted, marginTop: 1 },
 
-  body: { paddingHorizontal: 18, gap: 14 },
+  body: { paddingHorizontal: 18, paddingTop: 16, gap: 16 },
+  metaLabel: { fontSize: 11, fontWeight: '600', color: COLORS.muted },
+  divider: { height: 1, backgroundColor: COLORS.line, marginVertical: 14 },
 
-  heroCard: {
+  summary: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.line,
     borderRadius: 12,
-    backgroundColor: COLORS.primary,
+    paddingVertical: 14,
   },
-  heroIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroTitle: { fontSize: 16, fontWeight: '900', color: '#FFFFFF' },
-  heroSub: { fontSize: 12, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  summaryItem: { flex: 1, paddingHorizontal: 14 },
+  summaryDivider: { borderLeftWidth: 1, borderLeftColor: COLORS.line },
+  summaryValue: { fontSize: 18, fontWeight: '800', color: COLORS.text, marginTop: 4 },
+
   activeTripCard: {
     padding: 14,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.line,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.primary,
     backgroundColor: COLORS.white,
-    ...SHADOW_FLAT,
   },
   activeTripHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   activeTripIcon: {
@@ -786,78 +919,84 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  activeTripEyebrow: { color: COLORS.primary, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7 },
-  activeTripTitle: { color: COLORS.text, fontSize: 14, fontWeight: '900', marginTop: 2 },
+  activeTripEyebrow: { color: COLORS.primary, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.7 },
+  activeTripTitle: { color: COLORS.text, fontSize: 14, fontWeight: '800', marginTop: 2 },
   livePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    maxWidth: '40%',
     backgroundColor: COLORS.tint,
     borderRadius: 20,
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.primary },
-  liveLabel: { color: COLORS.primary, fontSize: 10, fontWeight: '800' },
+  liveLabel: { flexShrink: 1, color: COLORS.primary, fontSize: 10, fontWeight: '700' },
   trackingError: { color: COLORS.danger, fontSize: 11, lineHeight: 16, marginTop: 8 },
   backgroundTrackingButton: {
-    marginTop: 9,
-    minHeight: 38,
+    marginTop: 10,
+    minHeight: 40,
     paddingHorizontal: 10,
-    borderRadius: 9,
+    borderRadius: 10,
     backgroundColor: COLORS.tint,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
   },
-  backgroundTrackingText: { color: COLORS.primary, fontSize: 11.5, fontWeight: '800' },
-  activeTripRoute: { marginTop: 12, fontSize: 13, fontWeight: '700', color: COLORS.text, lineHeight: 19 },
+  backgroundTrackingText: { color: COLORS.primary, fontSize: 12, fontWeight: '700' },
+  activeTripRoute: { marginTop: 12, fontSize: 13, fontWeight: '600', color: COLORS.text, lineHeight: 19 },
   trackButton: {
     marginTop: 10,
-    minHeight: 40,
-    paddingHorizontal: 11,
-    borderRadius: 9,
+    minHeight: 42,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.primary,
+    borderColor: COLORS.line,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  trackButtonText: { color: COLORS.primary, fontSize: 12.5, fontWeight: '800' },
+  trackButtonText: { color: COLORS.primary, fontSize: 12.5, fontWeight: '700' },
 
   locationNotice: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
     borderRadius: 10,
-    paddingVertical: 10,
+    paddingVertical: 11,
     paddingHorizontal: 12,
     backgroundColor: COLORS.goldSoft,
   },
+  loadError: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    backgroundColor: COLORS.dangerSoft,
+  },
+  loadErrorTitle: { color: COLORS.danger, fontSize: 12, fontWeight: '800' },
+  loadErrorText: { color: COLORS.text, fontSize: 11, lineHeight: 16, marginTop: 2 },
   locationNoticeText: { flex: 1, color: COLORS.text, fontSize: 12, lineHeight: 17 },
   locationNoticeAction: { color: COLORS.primaryDark, fontSize: 12, fontWeight: '800' },
 
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.white,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    padding: 4,
-    gap: 4,
-  },
+  segment: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: COLORS.line },
   segmentBtn: {
     flex: 1,
-    height: 38,
-    borderRadius: 9,
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  segmentBtnActive: { backgroundColor: COLORS.primary },
-  segmentText: { fontSize: 13, fontWeight: '800', color: COLORS.text },
+  segmentIndicator: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: COLORS.primary },
+  segmentText: { fontSize: 13.5, fontWeight: '600', color: COLORS.muted },
+  segmentTextActive: { color: COLORS.text, fontWeight: '800' },
   segmentCount: {
     minWidth: 22,
     height: 20,
@@ -867,109 +1006,83 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentCountText: { fontSize: 11, fontWeight: '800', color: COLORS.muted },
+  segmentCountText: { fontSize: 11, fontWeight: '700', color: COLORS.muted },
 
   emptyCard: {
-    backgroundColor: COLORS.white,
     borderRadius: 12,
     borderWidth: 1,
+    borderStyle: 'dashed',
     borderColor: COLORS.line,
     padding: 32,
     alignItems: 'center',
-    ...SHADOW_FLAT,
   },
   emptyIcon: {
-    width: 56,
-    height: 56,
+    width: 52,
+    height: 52,
     borderRadius: 10,
     backgroundColor: COLORS.field,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyText: { marginTop: 14, fontSize: 14.5, fontWeight: '800', color: COLORS.text, textAlign: 'center' },
+  emptyText: { marginTop: 14, fontSize: 14, fontWeight: '700', color: COLORS.text, textAlign: 'center' },
   emptySub: { marginTop: 4, fontSize: 12.5, color: COLORS.muted, textAlign: 'center' },
 
-  // Cartão plano: igual ao ProductCard
   loadCard: {
     backgroundColor: COLORS.white,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.line,
-    padding: 12,
-    ...SHADOW_FLAT,
+    padding: 16,
   },
-  loadTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  loadIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: COLORS.tint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadTitle: { fontSize: 16, fontWeight: '900', color: COLORS.text },
+  loadTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   statusPill: {
     alignSelf: 'flex-start',
-    marginTop: 4,
-    paddingVertical: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 3,
     paddingHorizontal: 8,
     borderRadius: 6,
   },
-  statusPillText: { fontSize: 10.5, fontWeight: '800' },
-  priceLabel: { fontSize: 10.5, fontWeight: '700', color: COLORS.muted, marginBottom: 3 },
-  pricePill: {
-    backgroundColor: COLORS.tint,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  loadPrice: { fontSize: 14, fontWeight: '900', color: COLORS.primaryDark },
+  statusDot: { width: 5, height: 5, borderRadius: 3 },
+  statusPillText: { fontSize: 10.5, fontWeight: '700' },
+  loadTitle: { fontSize: 16, fontWeight: '800', color: COLORS.text, marginTop: 8 },
+  loadPrice: { fontSize: 17, fontWeight: '800', color: COLORS.primary, marginTop: 4 },
 
-  route: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 12,
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: COLORS.field,
-  },
-  routeRail: { alignItems: 'center', paddingTop: 4 },
+  route: { flexDirection: 'row', gap: 12 },
+  routeRail: { alignItems: 'center', paddingTop: 3 },
   dotOrigin: {
-    width: 12,
-    height: 12,
+    width: 11,
+    height: 11,
     borderRadius: 6,
-    borderWidth: 3,
+    borderWidth: 2.5,
     borderColor: COLORS.primary,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.white,
   },
-  routeLine: { flex: 1, width: 2, backgroundColor: COLORS.line, marginVertical: 3 },
-  dotDest: { width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.primary },
-  routeLabel: { fontSize: 11, fontWeight: '700', color: COLORS.faint },
-  routeText: { fontSize: 13.5, fontWeight: '700', color: COLORS.text, marginTop: 1 },
-
-  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  routeLine: { flex: 1, width: 1, backgroundColor: COLORS.faint, marginVertical: 4 },
+  dotDest: { width: 11, height: 11, borderRadius: 6, backgroundColor: COLORS.primary },
+  routeText: { fontSize: 13.5, fontWeight: '600', color: COLORS.text, marginTop: 2, lineHeight: 19 },
   mapRouteButton: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    marginTop: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: COLORS.tint,
-  },
-  mapRouteText: { color: COLORS.primaryDark, fontSize: 12.5, fontWeight: '800' },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: COLORS.field,
+    marginTop: 12,
+    marginLeft: 23,
   },
-  chipText: { fontSize: 12.5, fontWeight: '700', color: COLORS.text },
+  mapRouteText: { color: COLORS.primary, fontSize: 12.5, fontWeight: '700' },
+
+  metaRow: {
+    flexDirection: 'row',
+    marginTop: 14,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: COLORS.line,
+  },
+  metaItem: { flex: 1 },
+  metaDivider: { borderLeftWidth: 1, borderLeftColor: COLORS.line, paddingLeft: 12 },
+  metaValue: { fontSize: 13, fontWeight: '700', color: COLORS.text, marginTop: 3 },
 
   warnBox: {
     flexDirection: 'row',
@@ -981,26 +1094,21 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.goldSoft,
   },
   warnText: { flex: 1, fontSize: 12, fontWeight: '600', color: COLORS.text },
-
   notes: { marginTop: 12, fontSize: 12.5, color: COLORS.muted, lineHeight: 18 },
 
-  // Botão igual ao "Comprar" do ProductCard
   actionBtn: {
     marginTop: 14,
-    height: 42,
+    minHeight: 46,
+    paddingHorizontal: 12,
     borderRadius: 10,
     backgroundColor: COLORS.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 8,
   },
-  actionBtnDisabled: { backgroundColor: COLORS.line },
-  actionBtnOutline: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-  },
+  actionBtnDisabled: { backgroundColor: COLORS.field, borderWidth: 1, borderColor: COLORS.line },
+  actionBtnOutline: { backgroundColor: COLORS.white, borderWidth: 1.5, borderColor: COLORS.primary },
   actionText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13.5 },
 });
 

@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import Icon, { type IconName } from "../components/Icon";
 import ProcessingScreen from "../components/ProcessingScreen";
 import { useRouter } from "expo-router";
 import { useUserRole } from "../context/RoleContext";
@@ -31,59 +31,57 @@ type HistoryItem = {
   isDemo?: boolean;
 };
 
-// Mesma paleta do ProductCard
+// Paleta do Branding Book AgriLink. Quando o ficheiro de tokens existir
+// (src/theme/tokens.ts), importar daí em vez de repetir os valores aqui.
 const COLORS = {
-  primary: "#218B4A",
-  primaryDark: "#218B4A",
+  primary: "#08803C", // Verde AgriLink
+  field: "#06582C", // Verde Campo
+  sprout: "#6CC24A", // Verde Broto
+  amber: "#F2A030", // Âmbar (texto sobre ele usa Tinta)
+  amberSoft: "#FDF0DC",
+  amberText: "#7A4A06",
+  tomato: "#E5482F", // Tomate
+  dangerText: "#B8341E", // Tomate para texto pequeno
+  dangerSoft: "#FBE9E5",
+  background: "#FFFFFF", // fundo branco nesta página
+  white: "#FFFFFF",
+  text: "#1E2A24", // Tinta
+  muted: "#5E6B63",
+  line: "#E4E7E0",
   tint: "#EAF5ED",
-  text: "#16231C",
-  muted: "#78877D",
-  faint: "#AEB8AC",
-  line: "#E8ECE6",
-  field: "#F4F6F2",
-  background: "#F3F6F2",
-  white: "#FFFEFC",
-  gold: "#B9741A",
-  goldSoft: "#FBEBD3",
-  blue: "#2F6DB5",
-  blueSoft: "#E8EFF8",
-  orange: "#DB6B1F",
-  orangeSoft: "#F8EEE5",
-  danger: "#DD5138",
-  dangerSoft: "#FBEAE6",
 };
 
 const ROLE_INFO: Record<
   AppRole,
-  { label: string; activity: string; icon: keyof typeof Ionicons.glyphMap; accent: string; soft: string }
+  { label: string; activity: string; icon: IconName; subtitle: string; totalLabel: string }
 > = {
   comprador: {
     label: "Comprador",
     activity: "Compras",
     icon: "cart-outline",
-    accent: COLORS.blue,
-    soft: COLORS.blueSoft,
+    subtitle: "As tuas compras e pagamentos",
+    totalLabel: "Total em compras",
   },
   agricultor: {
     label: "Agricultor",
     activity: "Vendas",
     icon: "leaf-outline",
-    accent: COLORS.primary,
-    soft: COLORS.tint,
+    subtitle: "As tuas vendas e pagamentos",
+    totalLabel: "Total em vendas",
   },
   agente: {
     label: "Agente",
     activity: "Vendas",
     icon: "briefcase-outline",
-    accent: COLORS.gold,
-    soft: COLORS.goldSoft,
+    subtitle: "As tuas vendas e comissões",
+    totalLabel: "Total em vendas",
   },
   motorista: {
     label: "Motorista",
     activity: "Entregas",
     icon: "car-outline",
-    accent: COLORS.orange,
-    soft: COLORS.orangeSoft,
+    subtitle: "As tuas entregas e pagamentos",
+    totalLabel: "Total em entregas",
   },
 };
 
@@ -357,7 +355,7 @@ function makeDemoHistory(role: AppRole): HistoryItem[] {
     ],
     motorista: [
       { id: "demo-driver-1", kind: "delivery", title: "Entrega concluída", subtitle: "Luanda · 18 km", amount: 8500, status: "Concluído", createdAt: ago(1), isDemo: true },
-      { id: "demo-driver-2", kind: "payment", title: "Pagamento de entrega", subtitle: "Carteira Codego", amount: 8500, status: "Pago", createdAt: ago(1), isDemo: true },
+      { id: "demo-driver-2", kind: "payment", title: "Pagamento de entrega", subtitle: "Carteira AgriLink", amount: 8500, status: "Pago", createdAt: ago(1), isDemo: true },
       { id: "demo-driver-3", kind: "delivery", title: "Entrega agendada", subtitle: "Viana · 12 km", amount: 6000, status: "Pendente", createdAt: ago(4), isDemo: true },
     ],
   };
@@ -376,6 +374,14 @@ function formatDate(value?: string) {
   return date.toLocaleDateString("pt-AO", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+function monthLabel(value?: string) {
+  if (!value) return "Sem data";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Sem data";
+  const label = date.toLocaleDateString("pt-AO", { month: "long", year: "numeric" });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 function readableStatus(value: string) {
   const status = value.trim().toLowerCase();
   if (["paid", "completed", "complete", "delivered", "success", "succeeded", "concluido", "concluído", "pago"].includes(status)) return "Concluído";
@@ -387,12 +393,26 @@ function readableStatus(value: string) {
   return value || "Pendente";
 }
 
-function itemIcon(kind: HistoryKind): keyof typeof Ionicons.glyphMap {
+type Tone = "done" | "pending" | "cancel" | "neutral";
+
+function statusTone(label: string): Tone {
+  if (label === "Concluído") return "done";
+  if (label === "Cancelado" || label === "Expirado") return "cancel";
+  if (label === "Reembolsado") return "neutral";
+  return "pending";
+}
+
+function itemIcon(kind: HistoryKind): IconName {
   if (kind === "purchase") return "cart-outline";
   if (kind === "sale") return "leaf-outline";
   if (kind === "delivery") return "car-outline";
   return "card-outline";
 }
+
+const byDateDesc = (a: HistoryItem, b: HistoryItem) =>
+  new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime();
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export default function HistoryPurchasesPaymentsScreen() {
   const router = useRouter();
@@ -426,7 +446,7 @@ export default function HistoryPurchasesPaymentsScreen() {
       const realItems = [
         ...mapActivityRows(activityRows, role, productMap),
         ...mapPaymentRows(paymentRows),
-      ].sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
+      ].sort(byDateDesc);
 
       if (realItems.length > 0) {
         setItems(realItems);
@@ -435,7 +455,7 @@ export default function HistoryPurchasesPaymentsScreen() {
       } else {
         setItems(makeDemoHistory(role));
         setIsDemo(true);
-        setNotice("Ainda não há registos reais. Estes exemplos serão substituídos assim que surgir o primeiro movimento.");
+        setNotice("Ainda não há registos reais. Estes exemplos desaparecem no primeiro movimento.");
       }
     } catch (error: any) {
       console.warn("[History] Não foi possível carregar o histórico:", error?.message ?? error);
@@ -458,22 +478,42 @@ export default function HistoryPurchasesPaymentsScreen() {
   };
 
   const visibleItems = useMemo(() => {
-    if (filter === "payments") return items.filter((item) => item.kind === "payment");
-    if (filter === "activity") return items.filter((item) => item.kind !== "payment");
-    return items;
+    const base =
+      filter === "payments"
+        ? items.filter((item) => item.kind === "payment")
+        : filter === "activity"
+          ? items.filter((item) => item.kind !== "payment")
+          : items;
+    return [...base].sort(byDateDesc);
   }, [filter, items]);
 
-  const summaryAmount = useMemo(() => {
-    const activity = items.filter((item) => item.kind !== "payment" && item.amount !== undefined);
-    const source = activity.length ? activity : items.filter((item) => item.kind === "payment");
-    return source.reduce((total, item) => total + (item.amount ?? 0), 0);
+  const groups = useMemo(() => {
+    const map = new Map<string, HistoryItem[]>();
+    visibleItems.forEach((item) => {
+      const key = monthLabel(item.createdAt);
+      map.set(key, [...(map.get(key) ?? []), item]);
+    });
+    return Array.from(map.entries());
+  }, [visibleItems]);
+
+  // Cancelados e expirados não entram no valor total.
+  const summary = useMemo(() => {
+    const activity = items.filter((item) => item.kind !== "payment");
+    const source = activity.length ? activity : items;
+    const tone = (item: HistoryItem) => statusTone(readableStatus(item.status));
+    return {
+      total: source
+        .filter((item) => tone(item) !== "cancel")
+        .reduce((total, item) => total + (item.amount ?? 0), 0),
+      done: source.filter((item) => tone(item) === "done").length,
+      pending: source.filter((item) => tone(item) === "pending").length,
+    };
   }, [items]);
 
   const roleInfo = role ? ROLE_INFO[role] : null;
-  const activityLabel = roleInfo?.activity ?? "Movimentos";
   const filters: { key: FilterKey; label: string }[] = [
     { key: "all", label: "Tudo" },
-    { key: "activity", label: activityLabel },
+    { key: "activity", label: roleInfo?.activity ?? "Movimentos" },
     { key: "payments", label: "Pagamentos" },
   ];
 
@@ -486,13 +526,15 @@ export default function HistoryPurchasesPaymentsScreen() {
       <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
         <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
         <View style={styles.header}>
-          <Pressable onPress={goBack} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Voltar">
-            <Ionicons name="arrow-back" size={19} color={COLORS.text} />
+          <Pressable onPress={goBack} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Voltar">
+            <Icon name="arrow-back" size={20} color={COLORS.text} />
           </Pressable>
-          <Text style={styles.headerTitle}>Histórico</Text>
+          <View style={styles.headerTextBlock}>
+            <Text style={styles.headerTitle}>Histórico</Text>
+          </View>
         </View>
         <View style={styles.loadingState}>
-          <View style={styles.emptyIcon}><Ionicons name="person-circle-outline" size={28} color={COLORS.primary} /></View>
+          <View style={styles.emptyIcon}><Icon name="person-circle-outline" size={28} color={COLORS.primary} /></View>
           <Text style={styles.emptyTitle}>Perfil sem função</Text>
           <Text style={styles.mutedText}>O histórico está disponível para comprador, agricultor, agente e motorista.</Text>
         </View>
@@ -505,20 +547,21 @@ export default function HistoryPurchasesPaymentsScreen() {
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
 
       <View style={styles.header}>
-        <Pressable onPress={goBack} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Voltar">
-          <Ionicons name="arrow-back" size={19} color={COLORS.text} />
+        <Pressable onPress={goBack} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={4}>
+          <Icon name="arrow-back" size={20} color={COLORS.text} />
         </Pressable>
         <View style={styles.headerTextBlock}>
           <Text style={styles.headerTitle}>Histórico</Text>
-          <Text style={styles.headerSubtitle}>Compras, vendas e pagamentos</Text>
+          <Text style={styles.headerSubtitle}>{roleInfo.subtitle}</Text>
         </View>
         <Pressable
           onPress={() => void loadHistory(true)}
-          style={styles.refreshButton}
+          style={styles.iconButton}
           accessibilityRole="button"
           accessibilityLabel="Atualizar histórico"
+          hitSlop={4}
         >
-          <Ionicons name="refresh-outline" size={19} color={COLORS.primary} />
+          <Icon name="refresh-outline" size={20} color={COLORS.primary} />
         </Pressable>
       </View>
 
@@ -527,62 +570,55 @@ export default function HistoryPurchasesPaymentsScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadHistory(true)} tintColor={COLORS.primary} colors={[COLORS.primary]} />}
       >
-        <View style={styles.roleRow}>
-          <View style={[styles.roleIcon, { backgroundColor: roleInfo.soft }]}>
-            <Ionicons name={roleInfo.icon} size={18} color={roleInfo.accent} />
-          </View>
-          <View style={styles.roleTextBlock}>
-            <Text style={styles.roleCaption}>A ver como</Text>
-            <Text style={styles.roleName}>{roleInfo.label}</Text>
-          </View>
-          {isDemo ? (
-            <View style={styles.demoBadge}>
-              <Ionicons name="flask-outline" size={13} color={COLORS.gold} />
-              <Text style={styles.demoBadgeText}>DEMONSTRAÇÃO</Text>
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryTop}>
+            <View style={styles.summaryIcon}>
+              <Icon name="wallet-outline" size={20} color={COLORS.white} />
             </View>
-          ) : (
-            <View style={styles.liveBadge}>
-              <View style={styles.liveDot} />
-              <Text style={styles.liveBadgeText}>DADOS REAIS</Text>
+            <Text style={styles.summaryLabel} numberOfLines={1}>{roleInfo.totalLabel}</Text>
+            {isDemo ? (
+              <View style={styles.badgeDemo}>
+                <Text style={styles.badgeDemoText}>Demonstração</Text>
+              </View>
+            ) : (
+              <View style={styles.badgeLive}>
+                <View style={styles.liveDot} />
+                <Text style={styles.badgeLiveText}>Dados reais</Text>
+              </View>
+            )}
+          </View>
+          <Text style={styles.summaryAmount}>{formatMoney(summary.total)}</Text>
+          <View style={styles.statRow}>
+            <View style={styles.statPill}>
+              <Text style={styles.statText}>{plural(summary.done, "concluído", "concluídos")}</Text>
             </View>
-          )}
+            <View style={styles.statPill}>
+              <Text style={styles.statText}>{plural(summary.pending, "pendente", "pendentes")}</Text>
+            </View>
+          </View>
         </View>
 
         {notice ? (
-          <View style={[styles.notice, isDemo ? styles.noticeDemo : styles.noticeInfo]}>
-            <Ionicons name={isDemo ? "information-circle-outline" : "checkmark-circle-outline"} size={18} color={isDemo ? COLORS.gold : COLORS.primary} />
+          <View style={styles.notice}>
+            <Icon name="information-circle-outline" size={20} color={COLORS.amberText} />
             <Text style={styles.noticeText}>{notice}</Text>
           </View>
         ) : null}
 
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryTopRow}>
-            <View style={styles.summaryIcon}>
-              <Ionicons name="wallet-outline" size={18} color={COLORS.primary} />
-            </View>
-            <Text style={styles.summaryLabel}>{isDemo ? "Movimento de exemplo" : "Movimento registado"}</Text>
-          </View>
-          <Text style={styles.summaryAmount}>{formatMoney(summaryAmount)}</Text>
-          <Text style={styles.summaryFoot}>{items.length} {items.length === 1 ? "registo" : "registos"} no histórico</Text>
-        </View>
-
         <View style={styles.sectionHeading}>
-          <View>
-            <Text style={styles.sectionTitle}>Os teus movimentos</Text>
-            <Text style={styles.sectionSubtitle}>Consulta estados e valores num só lugar.</Text>
-          </View>
+          <Text style={styles.sectionTitle}>Movimentos</Text>
           <View style={styles.countBadge}><Text style={styles.countText}>{visibleItems.length}</Text></View>
         </View>
 
-        <View style={styles.filterRow}>
+        <View style={styles.filterRow} accessibilityRole="tablist">
           {filters.map((option) => {
             const active = filter === option.key;
             return (
               <Pressable
                 key={option.key}
                 onPress={() => setFilter(option.key)}
-                style={[styles.filterChip, active && styles.filterChipActive]}
-                accessibilityRole="button"
+                style={({ pressed }) => [styles.filterChip, active && styles.filterChipActive, pressed && !active && styles.pressed]}
+                accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
               >
                 <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>{option.label}</Text>
@@ -591,51 +627,72 @@ export default function HistoryPurchasesPaymentsScreen() {
           })}
         </View>
 
-        {visibleItems.length ? (
-          <View style={styles.list}>
-            {visibleItems.map((item) => {
-              const isComplete = readableStatus(item.status) === "Concluído";
-              const isCancelled = readableStatus(item.status) === "Cancelado";
-              return (
-                <View key={`${item.kind}-${item.id}`} style={styles.historyCard}>
-                  <View style={[styles.itemIcon, item.kind === "payment" ? styles.paymentIcon : styles.activityIcon]}>
-                    <Ionicons name={itemIcon(item.kind)} size={19} color={item.kind === "payment" ? COLORS.gold : COLORS.primary} />
-                  </View>
-                  <View style={styles.itemMain}>
-                    <View style={styles.itemTitleRow}>
-                      <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
-                      {item.isDemo ? <Text style={styles.miniDemo}>EXEMPLO</Text> : null}
-                    </View>
-                    <Text style={styles.itemSubtitle} numberOfLines={1}>{item.subtitle}</Text>
-                    <View style={styles.itemMetaRow}>
-                      <Text style={styles.itemDate}>{formatDate(item.createdAt)}</Text>
-                      <View style={[styles.statusPill, isComplete ? styles.statusComplete : isCancelled ? styles.statusCancelled : styles.statusPending]}>
-                        <Text style={[styles.statusText, isComplete ? styles.statusCompleteText : isCancelled ? styles.statusCancelledText : styles.statusPendingText]}>{readableStatus(item.status)}</Text>
+        {groups.length ? (
+          groups.map(([month, monthItems]) => (
+            <View key={month} style={styles.group}>
+              <Text style={styles.groupTitle}>{month}</Text>
+              <View style={styles.list}>
+                {monthItems.map((item) => {
+                  const statusLabel = readableStatus(item.status);
+                  const tone = statusTone(statusLabel);
+                  const isPayment = item.kind === "payment";
+                  return (
+                    <View
+                      key={`${item.kind}-${item.id}`}
+                      style={styles.historyCard}
+                      accessible
+                      accessibilityLabel={`${item.title}, ${formatMoney(item.amount)}, ${statusLabel}, ${formatDate(item.createdAt)}`}
+                    >
+                      <View style={[styles.itemIcon, isPayment ? styles.paymentIcon : styles.activityIcon]}>
+                        <Icon name={itemIcon(item.kind)} size={20} color={isPayment ? COLORS.amberText : COLORS.field} />
+                      </View>
+                      <View style={styles.itemMain}>
+                        <View style={styles.itemTopRow}>
+                          <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
+                          <Text style={styles.itemAmount}>{formatMoney(item.amount)}</Text>
+                        </View>
+                        <Text style={styles.itemSubtitle} numberOfLines={1}>{item.subtitle}</Text>
+                        <View style={styles.itemMetaRow}>
+                          <Text style={styles.itemDate}>{formatDate(item.createdAt)}</Text>
+                          <View style={[styles.statusPill, STATUS_STYLE[tone].pill]}>
+                            <View style={[styles.statusDot, { backgroundColor: STATUS_STYLE[tone].dot }]} />
+                            <Text style={[styles.statusText, { color: STATUS_STYLE[tone].text }]}>{statusLabel}</Text>
+                          </View>
+                          {item.isDemo ? <Text style={styles.miniDemo}>Exemplo</Text> : null}
+                        </View>
                       </View>
                     </View>
-                  </View>
-                  <Text style={styles.itemAmount}>{formatMoney(item.amount)}</Text>
-                </View>
-              );
-            })}
-          </View>
+                  );
+                })}
+              </View>
+            </View>
+          ))
         ) : (
           <View style={styles.emptyCard}>
-            <View style={styles.emptyIcon}><Ionicons name={filter === "payments" ? "card-outline" : "receipt-outline"} size={26} color={COLORS.primary} /></View>
+            <View style={styles.emptyIcon}><Icon name={filter === "payments" ? "card-outline" : "receipt-outline"} size={26} color={COLORS.primary} /></View>
             <Text style={styles.emptyTitle}>Ainda sem registos</Text>
-            <Text style={styles.emptyBody}>Quando houver um movimento real nesta categoria, ele aparecerá aqui.</Text>
+            <Text style={styles.emptyBody}>Quando houver um movimento nesta categoria, ele aparece aqui.</Text>
           </View>
         )}
 
-        <Text style={styles.footerNote}>Os dados reais são carregados da tua conta. Os exemplos são apenas demonstrativos.</Text>
+        {isDemo ? (
+          <Text style={styles.footerNote}>Os exemplos servem só para demonstração. Os dados reais vêm da tua conta.</Text>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-// Cartão plano: borda fina e sombra quase nula, igual ao ProductCard
+const STATUS_STYLE: Record<Tone, { pill: { backgroundColor: string }; dot: string; text: string }> = {
+  done: { pill: { backgroundColor: COLORS.tint }, dot: COLORS.primary, text: COLORS.field },
+  pending: { pill: { backgroundColor: COLORS.amberSoft }, dot: COLORS.amber, text: COLORS.amberText },
+  cancel: { pill: { backgroundColor: COLORS.dangerSoft }, dot: COLORS.tomato, text: COLORS.dangerText },
+  neutral: { pill: { backgroundColor: COLORS.line }, dot: COLORS.muted, text: COLORS.muted },
+};
+
+// Cartão plano: borda fina e sombra quase nula.
 const FLAT = {
-  shadowColor: "#16231C",
+  shadowColor: "#1E2A24",
   shadowOpacity: 0.04,
   shadowRadius: 4,
   shadowOffset: { width: 0, height: 1 },
@@ -647,116 +704,96 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 18,
+    gap: 12,
+    paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: 14,
+    paddingBottom: 16,
     backgroundColor: COLORS.background,
   },
-  // Mesmo botão do ícone de mapa do ProductCard
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+  iconButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: COLORS.tint,
-    marginRight: 12,
   },
   headerTextBlock: { flex: 1 },
-  headerTitle: { color: COLORS.text, fontSize: 19, fontWeight: "900" },
-  headerSubtitle: { color: COLORS.muted, fontSize: 12, marginTop: 2 },
-  refreshButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.tint,
-    marginLeft: 10,
-  },
-  content: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 32 },
-  roleRow: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
-  roleIcon: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  roleTextBlock: { flex: 1, marginLeft: 10 },
-  roleCaption: { color: COLORS.muted, fontSize: 11 },
-  roleName: { color: COLORS.text, fontSize: 14, fontWeight: "900", marginTop: 1 },
-  demoBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: COLORS.goldSoft },
-  demoBadgeText: { color: COLORS.gold, fontSize: 9, fontWeight: "900", letterSpacing: 0.3 },
-  liveBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: COLORS.tint },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.primary },
-  liveBadgeText: { color: COLORS.primaryDark, fontSize: 9, fontWeight: "900", letterSpacing: 0.3 },
-  notice: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, marginBottom: 12 },
-  noticeDemo: { backgroundColor: COLORS.goldSoft },
-  noticeInfo: { backgroundColor: COLORS.tint },
-  noticeText: { flex: 1, color: COLORS.muted, fontSize: 11, lineHeight: 16 },
-  summaryCard: {
+  headerTitle: { color: COLORS.text, fontSize: 24, lineHeight: 30, fontWeight: "800", letterSpacing: -0.3 },
+  headerSubtitle: { color: COLORS.muted, fontSize: 14, lineHeight: 20, marginTop: 1 },
+  pressed: { opacity: 0.7 },
+  content: { paddingHorizontal: 20, paddingTop: 2, paddingBottom: 40 },
+
+  summaryCard: { padding: 18, borderRadius: 16, backgroundColor: COLORS.field, marginBottom: 14 },
+  summaryTop: { flexDirection: "row", alignItems: "center", gap: 10 },
+  summaryIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.14)" },
+  summaryLabel: { flex: 1, color: "rgba(255,255,255,0.88)", fontSize: 14, fontWeight: "600" },
+  summaryAmount: { color: COLORS.white, fontSize: 32, lineHeight: 40, fontWeight: "800", letterSpacing: -0.5, marginTop: 14 },
+  statRow: { flexDirection: "row", gap: 8, marginTop: 14 },
+  statPill: { paddingHorizontal: 12, height: 30, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.14)" },
+  statText: { color: COLORS.white, fontSize: 13, fontWeight: "700" },
+  badgeDemo: { paddingHorizontal: 10, height: 26, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.amber },
+  badgeDemoText: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
+  badgeLive: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, height: 26, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.14)" },
+  badgeLiveText: { color: COLORS.white, fontSize: 12, fontWeight: "700" },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.sprout },
+
+  notice: { flexDirection: "row", alignItems: "flex-start", gap: 10, padding: 12, borderRadius: 12, marginBottom: 18, backgroundColor: COLORS.amberSoft },
+  noticeText: { flex: 1, color: COLORS.text, fontSize: 13, lineHeight: 19 },
+
+  sectionHeading: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, marginBottom: 12 },
+  sectionTitle: { color: COLORS.text, fontSize: 18, lineHeight: 24, fontWeight: "800" },
+  countBadge: { minWidth: 28, height: 24, paddingHorizontal: 8, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.tint },
+  countText: { color: COLORS.field, fontSize: 13, fontWeight: "800" },
+
+  filterRow: { flexDirection: "row", gap: 4, padding: 4, marginBottom: 18, borderRadius: 14, backgroundColor: COLORS.tint, borderWidth: 1, borderColor: COLORS.line },
+  filterChip: { flex: 1, height: 44, paddingHorizontal: 6, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  filterChipActive: { backgroundColor: COLORS.primary, ...FLAT, shadowOpacity: 0.12 },
+  filterChipText: { color: COLORS.field, fontSize: 14, fontWeight: "700" },
+  filterChipTextActive: { color: COLORS.white },
+
+  group: { marginBottom: 16 },
+  groupTitle: { color: COLORS.muted, fontSize: 13, fontWeight: "700", marginBottom: 8 },
+  list: { gap: 10 },
+  historyCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     padding: 14,
     borderRadius: 12,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.line,
-    marginBottom: 20,
     ...FLAT,
   },
-  summaryTopRow: { flexDirection: "row", alignItems: "center", gap: 9 },
-  summaryIcon: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.tint },
-  summaryLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
-  summaryAmount: { color: COLORS.text, fontSize: 24, fontWeight: "900", marginTop: 10 },
-  summaryFoot: { color: COLORS.muted, fontSize: 11, marginTop: 3 },
-  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
-  sectionTitle: { color: COLORS.text, fontSize: 16, fontWeight: "900" },
-  sectionSubtitle: { color: COLORS.muted, fontSize: 11, marginTop: 3 },
-  countBadge: { minWidth: 28, height: 24, paddingHorizontal: 7, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.tint },
-  countText: { color: COLORS.primaryDark, fontSize: 11, fontWeight: "900" },
-  filterRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
-  filterChip: { paddingHorizontal: 14, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.line },
-  filterChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  filterChipText: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
-  filterChipTextActive: { color: COLORS.white },
-  list: { gap: 10 },
-  historyCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    ...FLAT,
-  },
-  itemIcon: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  itemIcon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   activityIcon: { backgroundColor: COLORS.tint },
-  paymentIcon: { backgroundColor: COLORS.goldSoft },
-  itemMain: { flex: 1, minWidth: 0, marginLeft: 10, marginRight: 8 },
-  itemTitleRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  itemTitle: { flexShrink: 1, color: COLORS.text, fontSize: 13.5, fontWeight: "900" },
-  miniDemo: { color: COLORS.gold, fontSize: 8, fontWeight: "900" },
-  itemSubtitle: { color: COLORS.muted, fontSize: 11, marginTop: 3 },
-  itemMetaRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 6 },
-  itemDate: { color: COLORS.faint, fontSize: 10 },
-  statusPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
-  statusComplete: { backgroundColor: COLORS.tint },
-  statusPending: { backgroundColor: COLORS.goldSoft },
-  statusCancelled: { backgroundColor: COLORS.dangerSoft },
-  statusText: { fontSize: 10, fontWeight: "800" },
-  statusCompleteText: { color: COLORS.primaryDark },
-  statusPendingText: { color: COLORS.gold },
-  statusCancelledText: { color: COLORS.danger },
-  itemAmount: { color: COLORS.text, fontSize: 12, fontWeight: "900", textAlign: "right" },
+  paymentIcon: { backgroundColor: COLORS.amberSoft },
+  itemMain: { flex: 1, minWidth: 0, marginLeft: 12 },
+  itemTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  itemTitle: { flex: 1, color: COLORS.text, fontSize: 16, lineHeight: 22, fontWeight: "700" },
+  itemAmount: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+  itemSubtitle: { color: COLORS.muted, fontSize: 14, lineHeight: 20, marginTop: 2 },
+  itemMetaRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  itemDate: { color: COLORS.muted, fontSize: 13 },
+  statusPill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, height: 24, borderRadius: 8 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusText: { fontSize: 12, fontWeight: "700" },
+  miniDemo: { color: COLORS.amberText, fontSize: 12, fontWeight: "700" },
+
   emptyCard: {
     alignItems: "center",
     paddingHorizontal: 24,
-    paddingVertical: 32,
+    paddingVertical: 36,
     borderRadius: 12,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.line,
     ...FLAT,
   },
-  emptyIcon: { width: 56, height: 56, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.tint, marginBottom: 12 },
-  emptyTitle: { color: COLORS.text, fontSize: 15, fontWeight: "900", textAlign: "center" },
-  emptyBody: { color: COLORS.muted, fontSize: 12, textAlign: "center", lineHeight: 18, marginTop: 6 },
-  footerNote: { color: COLORS.faint, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 16 },
+  emptyIcon: { width: 56, height: 56, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.tint, marginBottom: 12 },
+  emptyTitle: { color: COLORS.text, fontSize: 18, fontWeight: "800", textAlign: "center" },
+  emptyBody: { color: COLORS.muted, fontSize: 14, textAlign: "center", lineHeight: 21, marginTop: 6 },
+  footerNote: { color: COLORS.muted, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 8 },
   loadingState: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  mutedText: { color: COLORS.muted, fontSize: 13, textAlign: "center", lineHeight: 19, marginTop: 8 },
+  mutedText: { color: COLORS.muted, fontSize: 14, textAlign: "center", lineHeight: 21, marginTop: 8 },
 });

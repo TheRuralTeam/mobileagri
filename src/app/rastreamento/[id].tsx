@@ -3,7 +3,6 @@ import { Alert, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, Touchab
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import BottomToolbar from '../../components/BottomToolbar';
 import FreightAccessGuard from '../../components/FreightAccessGuard';
 import Icon from '../../components/Icon';
 import MapViewer, { MapViewerCoords, MapViewerRoute } from '../../components/MapViewer';
@@ -321,7 +320,6 @@ function FreightTrackingScreen() {
         subtitle={latestLocation ? `Posição atualizada ${new Date(latestLocation.recorded_at).toLocaleTimeString('pt-AO')}` : undefined}
         onClose={() => setMapVisible(false)}
       />
-      <BottomToolbar />
     </View>
   );
 }

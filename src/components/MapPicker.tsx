@@ -1,3 +1,4 @@
+import TextField from "./ui/TextField";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -8,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
@@ -338,7 +338,7 @@ export default function MapPicker({ visible, initialCoords, initialQuery, onClos
         <View style={styles.searchWrap}>
           <View style={styles.searchBox}>
             <Icon name="search" size={17} color={COLORS.muted} />
-            <TextInput
+            <TextField
               style={styles.searchInput}
               value={query}
               onChangeText={setQuery}

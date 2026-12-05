@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -9,7 +10,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -107,7 +107,7 @@ export default function ForgotPasswordScreen() {
             <Text style={styles.label}>E-mail</Text>
             <View style={styles.inputRow}>
               <Icon name="mail" size={18} color={COLORS.muted} />
-              <TextInput
+              <TextField
                 value={email}
                 onChangeText={setEmail}
                 placeholder="nome@exemplo.com"

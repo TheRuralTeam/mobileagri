@@ -1,10 +1,10 @@
 // app/fichas-recebimento.tsx
+import TextField from "../components/ui/TextField";
 import React, { useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   Alert,
@@ -14,9 +14,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Picker } from '@react-native-picker/picker';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import Icon, { type IconName } from '../components/Icon';
 import { supabase } from '../lib/supabase';
 import RoleGuard from '../components/RoleGuard';
 import MapPicker, { Coords, PickedLocation } from '../components/MapPicker';
@@ -35,7 +35,7 @@ const T = {
   white: '#FFFEFC',
 };
 
-const STEPS = [
+const STEPS: { id: number; label: string; description: string; icon: IconName }[] = [
   { id: 0, label: 'O teu negócio', description: 'Identifica o negócio que vai receber os produtos.', icon: 'business-outline' },
   { id: 1, label: 'Produtos', description: 'Escolhe um ou mais produtos e indica como os pretendes receber.', icon: 'cube-outline' },
   { id: 2, label: 'Local de entrega', description: 'Indica onde os fornecedores devem entregar.', icon: 'car-outline' },
@@ -282,7 +282,7 @@ function FichaRecebimentoScreen() {
         return (
           <View>
             <Field label="Nome da Ficha *" hint="Um nome descritivo para identificar esta ficha.">
-              <TextInput
+              <TextField
                 style={styles.input}
                 placeholder="Ex.: Milho Premium Luanda"
                 placeholderTextColor={T.faint}
@@ -315,7 +315,7 @@ function FichaRecebimentoScreen() {
                 Adiciona cada produto e os respetivos requisitos. O negócio e o local de entrega serão comuns.
               </Text>
               <View style={styles.productCountPill}>
-                <Ionicons name="checkmark-circle" size={15} color={T.greenDark} />
+                <Icon name="checkmark-circle" size={15} color={T.greenDark} />
                 <Text style={styles.productCountText}>
                   {fichas.filter((ficha) => ficha.produto).length} de {fichas.length} selecionados
                 </Text>
@@ -333,7 +333,7 @@ function FichaRecebimentoScreen() {
                   >
                     <View style={[styles.productNumber, ficha.produto && styles.productNumberComplete]}>
                       {ficha.produto
-                        ? <Ionicons name="checkmark" size={15} color={T.white} />
+                        ? <Icon name="checkmark" size={15} color={T.white} />
                         : <Text style={styles.productNumberText}>{index + 1}</Text>}
                     </View>
                     <View style={{ flex: 1 }}>
@@ -349,7 +349,7 @@ function FichaRecebimentoScreen() {
                           : 'Toque para escolher um produto'}
                       </Text>
                     </View>
-                    <Ionicons
+                    <Icon
                       name={expandedProductIndex === index ? 'chevron-up' : 'chevron-down'}
                       size={18}
                       color={T.muted}
@@ -362,7 +362,7 @@ function FichaRecebimentoScreen() {
                       hitSlop={8}
                       accessibilityLabel={`Remover produto ${index + 1}`}
                     >
-                      <Ionicons name="trash-outline" size={17} color="#B54747" />
+                      <Icon name="trash-outline" size={17} color="#B54747" />
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -382,7 +382,7 @@ function FichaRecebimentoScreen() {
                       </View>
                     </Field>
                     <Field label="Qualidade pretendida">
-                      <TextInput
+                      <TextField
                         style={styles.input}
                         placeholder="Ex.: Fresco, sem defeitos"
                         placeholderTextColor={T.faint}
@@ -422,7 +422,7 @@ function FichaRecebimentoScreen() {
               </View>
             ))}
             <TouchableOpacity style={styles.addProductButton} onPress={addFicha} disabled={loading} activeOpacity={0.85}>
-              <Ionicons name="add-circle-outline" size={20} color={T.greenDark} />
+              <Icon name="add-circle-outline" size={20} color={T.greenDark} />
               <Text style={styles.addProductButtonText}>Adicionar outro produto</Text>
             </TouchableOpacity>
           </View>
@@ -432,7 +432,7 @@ function FichaRecebimentoScreen() {
         return (
           <View>
             <Field label="Descrição do Local">
-              <TextInput
+              <TextField
                 style={styles.input}
                 placeholder="Ex.: Armazém Viana, Luanda Sul"
                 placeholderTextColor={T.faint}
@@ -448,7 +448,7 @@ function FichaRecebimentoScreen() {
               activeOpacity={0.85}
             >
               <View style={[styles.mapBtnIcon, localTemp.coordenadas && styles.mapBtnIconOn]}>
-                <Ionicons
+                <Icon
                   name={localTemp.coordenadas ? 'checkmark' : 'location-outline'}
                   size={18}
                   color={localTemp.coordenadas ? '#fff' : T.green}
@@ -464,11 +464,11 @@ function FichaRecebimentoScreen() {
                     : 'Marca ou pesquisa o local exato da entrega'}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={T.faint} />
+              <Icon name="chevron-forward" size={18} color={T.faint} />
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.addLocalBtn} onPress={addLocal} activeOpacity={0.85}>
-              <Ionicons name="add" size={16} color="#fff" />
+              <Icon name="add" size={16} color="#fff" />
               <Text style={styles.addLocalBtnText}>Adicionar Local de Entrega</Text>
             </TouchableOpacity>
 
@@ -479,7 +479,7 @@ function FichaRecebimentoScreen() {
                 </Text>
                 {formData.locaisEntrega.map((local, i) => (
                   <View key={i} style={styles.localRow}>
-                    <Ionicons name="location-outline" size={16} color={T.green} />
+                    <Icon name="location-outline" size={16} color={T.green} />
                     <View style={{ flex: 1, marginLeft: 8 }}>
                       <Text style={{ fontSize: 13, fontWeight: '700', color: T.charcoal }}>
                         {local.descricao}
@@ -489,7 +489,7 @@ function FichaRecebimentoScreen() {
                       </Text>
                     </View>
                     <TouchableOpacity onPress={() => removeLocal(i)} hitSlop={10}>
-                      <Ionicons name="close" size={18} color={T.muted} />
+                      <Icon name="close" size={18} color={T.muted} />
                     </TouchableOpacity>
                   </View>
                 ))}
@@ -502,7 +502,7 @@ function FichaRecebimentoScreen() {
         return (
           <View>
             <Field label="Telefone para Contacto">
-              <TextInput
+              <TextField
                 style={styles.input}
                 keyboardType="phone-pad"
                 placeholder="+244 999 999 999"
@@ -512,7 +512,7 @@ function FichaRecebimentoScreen() {
               />
             </Field>
             <Field label="Descrição Final">
-              <TextInput
+              <TextField
                 style={[styles.input, styles.textArea]}
                 placeholder="Requisitos adicionais para o fornecedor..."
                 placeholderTextColor={T.faint}
@@ -522,7 +522,7 @@ function FichaRecebimentoScreen() {
               />
             </Field>
             <Field label="Observações">
-              <TextInput
+              <TextField
                 style={[styles.input, styles.textArea]}
                 placeholder="Informações complementares, links úteis..."
                 placeholderTextColor={T.faint}
@@ -582,7 +582,7 @@ function FichaRecebimentoScreen() {
                 </Text>
                 {formData.locaisEntrega.map((local, i) => (
                   <View key={i} style={styles.summaryLocalRow}>
-                    <Ionicons name="location-outline" size={14} color={T.green} />
+                    <Icon name="location-outline" size={14} color={T.green} />
                     <Text style={{ fontSize: 13, color: T.charcoal, marginLeft: 6, flex: 1 }}>
                       {local.descricao}
                     </Text>
@@ -609,7 +609,7 @@ function FichaRecebimentoScreen() {
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} activeOpacity={0.8}>
-          <Ionicons name="arrow-back" size={20} color={T.greenDark} />
+          <Icon name="arrow-back" size={20} color={T.greenDark} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={styles.headerTitle}>Novo pedido</Text>
@@ -622,7 +622,7 @@ function FichaRecebimentoScreen() {
       <View style={styles.progressCard}>
         <View style={styles.progressHeading}>
           <View style={styles.progressIcon}>
-            <Ionicons name={STEPS[step].icon as any} size={19} color={T.greenDark} />
+            <Icon name={STEPS[step].icon} size={19} color={T.greenDark} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.progressEyebrow}>PASSO {step + 1} DE {STEPS.length}</Text>
@@ -663,7 +663,7 @@ function FichaRecebimentoScreen() {
               onPress={() => setStep(step - 1)}
               activeOpacity={0.85}
             >
-              <Ionicons name="arrow-back" size={16} color={T.charcoal} />
+              <Icon name="arrow-back" size={16} color={T.charcoal} />
               <Text style={[styles.navBtnText, { color: T.charcoal }]}>Voltar</Text>
             </TouchableOpacity>
           )}
@@ -679,7 +679,7 @@ function FichaRecebimentoScreen() {
               activeOpacity={0.85}
             >
               <Text style={[styles.navBtnText, !canAdvance() && { color: T.muted }]}>Próximo</Text>
-              <Ionicons name="arrow-forward" size={16} color={canAdvance() ? '#fff' : T.muted} />
+              <Icon name="arrow-forward" size={16} color={canAdvance() ? '#fff' : T.muted} />
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
@@ -688,7 +688,7 @@ function FichaRecebimentoScreen() {
               disabled={loading}
               activeOpacity={0.85}
             >
-              <Ionicons name="checkmark-circle-outline" size={16} color="#fff" />
+              <Icon name="checkmark-circle-outline" size={16} color="#fff" />
               <Text style={styles.navBtnText}>{loading ? 'A enviar…' : `Enviar ${fichas.length > 1 ? `${fichas.length} fichas` : 'pedido'}`}</Text>
             </TouchableOpacity>
           )}

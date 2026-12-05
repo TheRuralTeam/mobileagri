@@ -1,6 +1,7 @@
 // constants/roleActions.ts
 // Cor uniforme para o botão central, independentemente do papel do utilizador.
 import type { IconName } from "../components/Icon";
+import { tokens } from "../theme";
 
 export type UserRole = "agricultor" | "agente" | "comprador" | "motorista";
 
@@ -11,7 +12,7 @@ export type RoleAction = {
   label: string;
 };
 
-const ACTION_COLOR = "#218B4A";
+const ACTION_COLOR = tokens.colors.primary;
 
 // Sinónimos possíveis na base de dados / metadados
 const ROLE_ALIASES: Record<string, UserRole> = {
@@ -43,6 +44,23 @@ export function normalizeRole(raw: unknown): UserRole | null {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, ""); // remove acentos
   return ROLE_ALIASES[key] ?? null;
+}
+
+export function resolveUserRole(
+  ...sources: (Record<string, unknown> | null | undefined)[]
+): UserRole | null {
+  const keys = ["user_type", "role", "user_role", "type", "account_type"];
+
+  for (const source of sources) {
+    if (!source) continue;
+
+    for (const key of keys) {
+      const role = normalizeRole(source[key]);
+      if (role) return role;
+    }
+  }
+
+  return null;
 }
 
 // As rotas e os rótulos continuam específicos de cada papel; a cor é uniforme.

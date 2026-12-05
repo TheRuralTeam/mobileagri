@@ -15,10 +15,9 @@ import {
   View,
 } from "react-native";
 
-import Ionicons from "@expo/vector-icons/Ionicons";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Icon, { type IconName } from "../../components/Icon";
 import ProcessingScreen from "../../components/ProcessingScreen";
 import UserConnectionsSummary from "../../components/UserConnectionsSummary";
 
@@ -105,7 +104,7 @@ type Stats = {
 
 const TYPE_INFO: Record<
   string,
-  { label: string; icon: keyof typeof Ionicons.glyphMap; color: string; soft: string }
+  { label: string; icon: IconName; color: string; soft: string }
 > = {
   agricultor: { label: "Agricultor", icon: "leaf-outline", color: COLORS.primary, soft: COLORS.primarySoft },
   comprador: { label: "Comprador", icon: "cart-outline", color: COLORS.blue, soft: COLORS.blueSoft },
@@ -171,7 +170,7 @@ function StatBlock({
   label,
   color,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   value: number | string;
   label: string;
   color: string;
@@ -179,7 +178,7 @@ function StatBlock({
   return (
     <View style={styles.statBlock}>
       <View style={[styles.statIcon, { backgroundColor: `${color}14` }]}>
-        <Ionicons name={icon} size={15} color={color} />
+        <Icon name={icon} size={15} color={color} />
       </View>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
@@ -193,7 +192,7 @@ function InfoRow({
   value,
   accent = COLORS.primary,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   label: string;
   value: string;
   accent?: string;
@@ -201,7 +200,7 @@ function InfoRow({
   return (
     <View style={styles.infoRow}>
       <View style={[styles.infoIcon, { backgroundColor: `${accent}14` }]}>
-        <Ionicons name={icon} size={15} color={accent} />
+        <Icon name={icon} size={15} color={accent} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.infoLabel}>{label}</Text>
@@ -219,7 +218,7 @@ function RoleBadge({ type }: { type: string | null }) {
   if (!info) {
     return (
       <View style={[styles.roleBadge, { backgroundColor: "#F1F2EF" }]}>
-        <Ionicons name="person-outline" size={11} color={COLORS.muted} />
+        <Icon name="person-outline" size={11} color={COLORS.muted} />
         <Text style={[styles.roleBadgeText, { color: COLORS.muted }]}>Utilizador</Text>
       </View>
     );
@@ -227,7 +226,7 @@ function RoleBadge({ type }: { type: string | null }) {
 
   return (
     <View style={[styles.roleBadge, { backgroundColor: info.soft }]}>
-      <Ionicons name={info.icon} size={11} color={info.color} />
+      <Icon name={info.icon} size={11} color={info.color} />
       <Text style={[styles.roleBadgeText, { color: info.color }]}>{info.label}</Text>
     </View>
   );
@@ -247,7 +246,7 @@ function ProductRow({ product, onPress }: { product: Product; onPress: () => voi
         <Image source={{ uri: product.image_url }} style={styles.productImage} />
       ) : (
         <View style={styles.productPlaceholder}>
-          <MaterialCommunityIcons name="sprout" size={22} color={COLORS.primary} />
+          <Icon name="sprout" size={22} color={COLORS.primary} />
         </View>
       )}
 
@@ -266,7 +265,7 @@ function ProductRow({ product, onPress }: { product: Product; onPress: () => voi
         </View>
       </View>
 
-      <Ionicons name="chevron-forward" size={16} color={COLORS.faint} />
+      <Icon name="chevron-forward" size={16} color={COLORS.faint} />
     </Pressable>
   );
 }
@@ -525,7 +524,7 @@ export default function PublicProfileScreen() {
     return (
       <SafeAreaView style={styles.centeredScreen}>
         <View style={styles.centeredIcon}>
-          <Ionicons name="person-remove-outline" size={30} color={notFound ? COLORS.muted : COLORS.danger} />
+          <Icon name="person-remove-outline" size={30} color={notFound ? COLORS.muted : COLORS.danger} />
         </View>
         <Text style={styles.centeredTitle}>
           {notFound ? "Utilizador não encontrado" : "Os dados não chegaram"}
@@ -551,7 +550,7 @@ export default function PublicProfileScreen() {
 
       <View style={styles.headerBar}>
         <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={styles.backButton}>
-          <Ionicons name="chevron-back" size={22} color={COLORS.primary} />
+          <Icon name="chevron-back" size={22} color={COLORS.primary} />
         </Pressable>
         <Text style={styles.headerBarTitle} numberOfLines={1}>
           {fullName}
@@ -601,7 +600,7 @@ export default function PublicProfileScreen() {
                     (pressed || startingChat) && { opacity: 0.85 },
                   ]}
                 >
-                  <Ionicons name="chatbubble-ellipses-outline" size={16} color="#FFFFFF" />
+                  <Icon name="chatbubble-ellipses-outline" size={16} color="#FFFFFF" />
                   <Text style={styles.messageButtonText} numberOfLines={1}>
                     {startingChat ? "A abrir…" : "Mensagem"}
                   </Text>
@@ -614,7 +613,7 @@ export default function PublicProfileScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Ligar"
                   >
-                    <Ionicons name="call-outline" size={17} color={COLORS.primary} />
+                    <Icon name="call-outline" size={17} color={COLORS.primary} />
                   </Pressable>
                 ) : null}
               </View>
@@ -625,14 +624,14 @@ export default function PublicProfileScreen() {
                 {fullName}
               </Text>
               {profile?.verified ? (
-                <Ionicons name="checkmark-circle" size={17} color={COLORS.primary} />
+                <Icon name="checkmark-circle" size={17} color={COLORS.primary} />
               ) : null}
             </View>
 
             <RoleBadge type={userType} />
 
             <View style={styles.locationRow}>
-              <Ionicons name="location-outline" size={12} color={COLORS.muted} />
+              <Icon name="location-outline" size={12} color={COLORS.muted} />
               <Text style={styles.locationText}>{location}</Text>
             </View>
           </View>
@@ -701,7 +700,7 @@ export default function PublicProfileScreen() {
             {products.length === 0 ? (
               <View style={styles.emptyCard}>
                 <View style={styles.emptyIcon}>
-                  <MaterialCommunityIcons name="sprout" size={24} color={COLORS.faint} />
+                  <Icon name="sprout" size={24} color={COLORS.faint} />
                 </View>
                 <Text style={styles.emptyText}>Ainda sem produtos publicados.</Text>
               </View>

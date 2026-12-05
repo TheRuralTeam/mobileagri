@@ -1,10 +1,10 @@
 // app/publicar-produto.tsx
+import TextField from "../components/ui/TextField";
 import React, { useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
-  TextInput,
   TouchableOpacity,
   Image,
   StyleSheet,
@@ -17,7 +17,6 @@ import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Picker } from '@react-native-picker/picker';
 import MapView, { Marker } from 'react-native-maps';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { supabase } from '../lib/supabase';
@@ -291,7 +290,7 @@ function PublicarProdutoScreen() {
           {isProcessed === null ? (
             <View style={styles.processingQuestion}>
               <View style={styles.questionIcon}>
-                <Ionicons name="nutrition-outline" size={22} color={T.primary} />
+                <Icon name="nutrition-outline" size={22} color={T.primary} />
               </View>
               <Text style={styles.questionTitle}>Que tipo de produto vais publicar?</Text>
               <Text style={styles.questionDescription}>
@@ -309,7 +308,7 @@ function PublicarProdutoScreen() {
                 activeOpacity={0.82}
               >
                 <View style={styles.optionIcon}>
-                  <Ionicons name="leaf-outline" size={20} color={T.primary} />
+                  <Icon name="leaf-outline" size={20} color={T.primary} />
                 </View>
                 <View style={styles.optionCopy}>
                   <Text style={styles.optionTitle}>Não processado</Text>
@@ -317,7 +316,7 @@ function PublicarProdutoScreen() {
                     Produtos frescos ou colhidos, como ovos, trigo e hortícolas.
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={T.muted} />
+                <Icon name="chevron-forward" size={18} color={T.muted} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.processingOption}
@@ -331,7 +330,7 @@ function PublicarProdutoScreen() {
                 activeOpacity={0.82}
               >
                 <View style={styles.optionIcon}>
-                  <Ionicons name="cube-outline" size={20} color={T.primary} />
+                  <Icon name="cube-outline" size={20} color={T.primary} />
                 </View>
                 <View style={styles.optionCopy}>
                   <Text style={styles.optionTitle}>Processado</Text>
@@ -339,7 +338,7 @@ function PublicarProdutoScreen() {
                     Alimentos preparados ou embalados, como farinha, pão e óleo.
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={T.muted} />
+                <Icon name="chevron-forward" size={18} color={T.muted} />
               </TouchableOpacity>
             </View>
           ) : (
@@ -349,7 +348,7 @@ function PublicarProdutoScreen() {
             onPress={() => setIsProcessed(null)}
             activeOpacity={0.8}
           >
-            <Ionicons name="chevron-back" size={15} color={T.primary} />
+            <Icon name="chevron-back" size={15} color={T.primary} />
             <Text style={styles.changeTypeText}>
               {isProcessed ? 'Produto processado' : 'Produto não processado'} · Alterar
             </Text>
@@ -357,7 +356,7 @@ function PublicarProdutoScreen() {
 
           {/* Tipo de produto */}
           <Field label="Tipo de produto">
-            <TextInput
+            <TextField
               style={styles.input}
               placeholder={isProcessed ? 'Ex: Farinha, pão, óleo alimentar...' : 'Ex: Ovos, trigo, tomate...'}
               placeholderTextColor={T.faint}
@@ -404,8 +403,8 @@ function PublicarProdutoScreen() {
                     activeOpacity={0.8}
                     style={[styles.categoryChip, active && styles.categoryChipActive]}
                   >
-                    <Ionicons
-                      name={c.icon as any}
+                    <Icon
+                      name={c.icon}
                       size={16}
                       color={active ? T.primary : T.text}
                     />
@@ -421,7 +420,7 @@ function PublicarProdutoScreen() {
           {/* Quantidade e preço */}
           <View style={styles.row}>
             <Field label={`Quantidade (${formData.unit})`} style={{ flex: 1 }}>
-              <TextInput
+              <TextField
                 style={styles.input}
                 keyboardType="numeric"
                 placeholder="1000"
@@ -431,7 +430,7 @@ function PublicarProdutoScreen() {
               />
             </Field>
             <Field label="Preço (Kz)" style={{ flex: 1 }}>
-              <TextInput
+              <TextField
                 style={styles.input}
                 keyboardType="numeric"
                 placeholder="150.00"
@@ -487,7 +486,7 @@ function PublicarProdutoScreen() {
 
           {/* Descrição */}
           <Field label="Descrição do produto">
-            <TextInput
+            <TextField
               style={[styles.input, styles.textArea]}
               placeholder="Qualidade, variedade, métodos de cultivo, certificações..."
               placeholderTextColor={T.faint}
@@ -568,7 +567,7 @@ function PublicarProdutoScreen() {
           {/* Produtor / contacto */}
           <View style={styles.row}>
             <Field label="Nome do produtor" style={{ flex: 1 }}>
-              <TextInput
+              <TextField
                 style={styles.input}
                 placeholderTextColor={T.faint}
                 value={formData.farmer_name}
@@ -576,7 +575,7 @@ function PublicarProdutoScreen() {
               />
             </Field>
             <Field label="Contacto" style={{ flex: 1 }}>
-              <TextInput
+              <TextField
                 style={styles.input}
                 placeholder="Telefone ou email"
                 placeholderTextColor={T.faint}
@@ -604,7 +603,7 @@ function PublicarProdutoScreen() {
           <Field label="Fotos do produto (mínimo 3, máximo 10)">
             <TouchableOpacity style={styles.uploadBox} onPress={pickImages} activeOpacity={0.8}>
               <View style={styles.uploadIcon}>
-                <Ionicons name="cloud-upload-outline" size={22} color={T.primary} />
+                <Icon name="cloud-upload-outline" size={22} color={T.primary} />
               </View>
               <Text style={styles.uploadText}>Toca para selecionar imagens</Text>
             </TouchableOpacity>

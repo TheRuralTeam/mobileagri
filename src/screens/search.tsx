@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -9,7 +10,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -652,7 +652,7 @@ export default function SearchPage() {
           <View style={styles.searchBox}>
             <Icon name="search" size={18} color={T.muted} />
 
-            <TextInput
+            <TextField
               value={searchTerm}
               onChangeText={setSearchTerm}
               placeholder="Pesquisar produtos, agricultores..."

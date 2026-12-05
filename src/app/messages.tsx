@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -8,12 +9,11 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import Icon from "../components/Icon";
 import ProcessingScreen from "../components/ProcessingScreen";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../lib/supabase";
@@ -363,10 +363,10 @@ export default function MessagesScreen() {
             accessibilityRole="button"
             accessibilityLabel="Voltar"
           >
-            <Ionicons name="arrow-back" size={20} color={COLORS.text} />
+            <Icon name="arrow-back" size={20} color={COLORS.text} />
           </Pressable>
           <Text style={styles.headerTitle}>Mensagens</Text>
-          <Ionicons
+          <Icon
             name="chatbubbles-outline"
             size={24}
             color={COLORS.primary}
@@ -381,7 +381,7 @@ export default function MessagesScreen() {
           }
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <Ionicons
+              <Icon
                 name="chatbubbles-outline"
                 size={52}
                 color={COLORS.border}
@@ -415,7 +415,7 @@ export default function MessagesScreen() {
                   {item.last_message || "Nenhuma mensagem ainda"}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
+              <Icon name="chevron-forward" size={18} color={COLORS.muted} />
             </Pressable>
           )}
         />
@@ -432,7 +432,7 @@ export default function MessagesScreen() {
       >
         <View style={styles.header}>
           <Pressable style={styles.backButton} onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={22} color={COLORS.text} />
+            <Icon name="arrow-back" size={22} color={COLORS.text} />
           </Pressable>
           <View style={styles.avatarSmall}>
             <Text style={styles.avatarText}>
@@ -474,7 +474,7 @@ export default function MessagesScreen() {
                       style={[styles.fileRow, own && styles.ownFileRow]}
                       onPress={() => Linking.openURL(file.url)}
                     >
-                      <Ionicons
+                      <Icon
                         name="document-attach-outline"
                         size={18}
                         color={own ? "#FFFFFF" : COLORS.primary}
@@ -495,7 +495,7 @@ export default function MessagesScreen() {
                           {formatFileSize(file.size)}
                         </Text>
                       </View>
-                      <Ionicons
+                      <Icon
                         name="download-outline"
                         size={17}
                         color={own ? "#FFFFFF" : COLORS.muted}
@@ -521,7 +521,7 @@ export default function MessagesScreen() {
           <View style={styles.selectedFiles}>
             {selectedFiles.map((file, index) => (
               <View style={styles.selectedFile} key={`${file.uri}-${index}`}>
-                <Ionicons
+                <Icon
                   name="attach-outline"
                   size={16}
                   color={COLORS.primary}
@@ -536,7 +536,7 @@ export default function MessagesScreen() {
                     )
                   }
                 >
-                  <Ionicons
+                  <Icon
                     name="close-circle"
                     size={18}
                     color={COLORS.danger}
@@ -553,9 +553,9 @@ export default function MessagesScreen() {
             onPress={chooseFiles}
             disabled={sending}
           >
-            <Ionicons name="attach-outline" size={23} color={COLORS.primary} />
+            <Icon name="attach-outline" size={23} color={COLORS.primary} />
           </Pressable>
-          <TextInput
+          <TextField
             style={styles.messageInput}
             placeholder="Escreve uma mensagem..."
             placeholderTextColor={COLORS.muted}
@@ -569,7 +569,7 @@ export default function MessagesScreen() {
             onPress={sendMessage}
             disabled={sending}
           >
-            <Ionicons name="send" size={18} color="#FFFFFF" />
+            <Icon name="send" size={18} color="#FFFFFF" />
           </Pressable>
         </View>
       </KeyboardAvoidingView>

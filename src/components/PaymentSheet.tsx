@@ -12,11 +12,13 @@ import {
   Share,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useReducedMotion } from "react-native-reanimated";
+import { Button } from "./ui/Primitives";
+import TextField from "./ui/TextField";
 import Icon, { IconName } from "./Icon";
 import MapPicker, { Coords, PickedLocation } from "./MapPicker";
 import {
@@ -35,19 +37,20 @@ import {
 
 // Paleta partilhada com Home, ProductCard, Pesquisa e Perfil
 const COLORS = {
-  primary: "#218B4A",
-  primaryDark: "#218B4A",
-  primarySoft: "#E9F5EC",
-  accent: "#E2932F",
-  accentSoft: "#FBF1E1",
-  text: "#16231C",
-  muted: "#78877D",
-  faint: "#AEB8AC",
-  canvas: "#F3F6F2",
-  surface: "#FFFEFC",
-  border: "#E8ECE6",
-  red: "#DD5138",
-  redSoft: "#FBECE9",
+  primary: "#08803C", // Verde AgriLink
+  primaryDark: "#06582C", // Verde Campo
+  primarySoft: "#EAF5ED",
+  accent: "#F2A030", // Âmbar (só para preenchimentos)
+  accentSoft: "#FDF0DC",
+  accentText: "#7A4A06", // Âmbar escuro, para texto
+  text: "#1E2A24", // Tinta
+  muted: "#5E6B63",
+  faint: "#6F7B73",
+  canvas: "#FAF8F3", // Linho
+  surface: "#FFFFFF",
+  border: "#E4E7E0",
+  red: "#B8341E", // Tomate para texto
+  redSoft: "#FBE9E5",
 };
 
 const MAX_SHEET_WIDTH = 560;
@@ -120,14 +123,10 @@ function FadeSlide({ children, delay = 0, style }: any) {
 }
 
 function Field(props: any) {
-  const [focused, setFocused] = useState(false);
   return (
-    <TextInput
+    <TextField
       {...props}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      placeholderTextColor={COLORS.faint}
-      style={[styles.input, focused && styles.inputFocus]}
+      style={styles.input}
     />
   );
 }
@@ -478,6 +477,7 @@ function ShimmerBar() {
 }
 
 function ProcessingScreen() {
+  const reducedMotion = useReducedMotion();
   const [idx, setIdx] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setIdx((i) => Math.min(i + 1, PROCESS_STEPS.length - 1)), 1600);
@@ -486,16 +486,24 @@ function ProcessingScreen() {
   return (
     <View style={styles.processingScreen}>
       <FadeSlide style={{ alignItems: "center" }}>
-        <ProcessingScene />
+        {reducedMotion ? (
+          <View style={styles.processingWrap}>
+            <View style={styles.processingCore}>
+              <Icon name="shield" size={26} color="#FFFFFF" strokeWidth={2.2} />
+            </View>
+          </View>
+        ) : (
+          <ProcessingScene />
+        )}
         <Text style={styles.processingTitle}>A preparar o pagamento</Text>
         <View style={styles.pList}>
           {PROCESS_STEPS.map((label, i) => (
             <ProcessStepRow key={label} label={label} state={i < idx ? "done" : i === idx ? "active" : "pending"} />
           ))}
         </View>
-        <ShimmerBar />
+        {reducedMotion ? null : <ShimmerBar />}
         <View style={styles.lockRow}>
-          <Icon name="lock" size={12} color={COLORS.faint} />
+          <Icon name="lock" size={14} color={COLORS.muted} />
           <Text style={styles.processingBody}>Ligação segura · não feches esta janela</Text>
         </View>
       </FadeSlide>
@@ -620,7 +628,7 @@ function Countdown({ expiresAt }: { expiresAt: string }) {
   const s = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
   return (
     <View style={styles.countdown}>
-      <Icon name="clock" size={14} color={COLORS.accent} />
+      <Icon name="clock" size={16} color={COLORS.accentText} />
       <Text style={styles.countdownText}>Expira em {m}:{s}</Text>
     </View>
   );
@@ -993,7 +1001,7 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
                 : "Marca ou pesquisa o local exato da entrega"}
             </Text>
           </View>
-          <Icon name="chevron-right" size={18} color={COLORS.faint} />
+          <Icon name="chevron-right" size={18} color={COLORS.muted} />
         </PressableScale>
       </FadeSlide>
 
@@ -1039,7 +1047,7 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
             <AnimatedAmount value={estimate} style={styles.totalValue} />
           </Animated.View>
           <View style={styles.hintRow}>
-            <Icon name="shield" size={13} color={COLORS.faint} />
+            <Icon name="shield" size={15} color={COLORS.muted} />
             <Text style={styles.totalHint}>O valor final, com transporte, é confirmado antes de pagares.</Text>
           </View>
         </View>
@@ -1051,14 +1059,13 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
         </FadeSlide>
       ) : null}
 
-      <PressableScale
-        style={[styles.primaryBtn, (!anyAvailable || availabilityLoading) && styles.btnDisabled]}
+      <Button
+        label="Continuar para pagamento"
         onPress={submit}
         disabled={!anyAvailable || availabilityLoading}
-      >
-        <Text style={styles.primaryBtnText}>Continuar para pagamento</Text>
-        <Icon name="arrow-right" size={18} color="#FFFFFF" />
-      </PressableScale>
+        icon="arrow-right"
+        style={styles.primaryBtn}
+      />
 
       <Pressable style={styles.linkBtn} onPress={close}>
         <Text style={[styles.linkText, { textAlign: "center" }]}>Cancelar</Text>
@@ -1066,7 +1073,7 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
 
       {__DEV__ ? (
         <Pressable style={styles.previewBtn} onPress={submitPreview}>
-          <Icon name="flask" size={14} color={COLORS.accent} />
+          <Icon name="flask" size={16} color={COLORS.accentText} />
           <Text style={styles.previewText}>Pré-visualizar fluxo (só desenvolvimento)</Text>
         </Pressable>
       ) : null}
@@ -1078,7 +1085,7 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
     const amount = ref?.amount ?? payment?.amount ?? order?.total_price;
     return (
       <FadeSlide>
-        {isPreview ? <Text style={styles.previewTag}>PRÉ-VISUALIZAÇÃO · nenhum valor real</Text> : null}
+        {isPreview ? <Text style={styles.previewTag}>Pré-visualização · nenhum valor real</Text> : null}
         <Text style={styles.centerTitle}>Total a pagar</Text>
         <Text style={styles.bigAmount} adjustsFontSizeToFit numberOfLines={1}>{formatKz(amount)}</Text>
         {payment?.expires_at ? <Countdown expiresAt={payment.expires_at} /> : null}
@@ -1098,10 +1105,13 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
               <Text style={styles.refKey}>Montante</Text>
               <Text style={styles.refVal}>{formatKz(amount)}</Text>
             </View>
-            <PressableScale style={styles.secondaryBtn} onPress={shareReference}>
-              <Icon name="share" size={16} color={COLORS.primary} />
-              <Text style={styles.secondaryBtnText}>Partilhar referência</Text>
-            </PressableScale>
+            <Button
+              label="Partilhar referência"
+              variant="secondary"
+              icon="share"
+              onPress={shareReference}
+              style={styles.secondaryBtn}
+            />
           </View>
         ) : (
           <View style={styles.refBox}>
@@ -1116,9 +1126,12 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
         </View>
         <Text style={styles.waitText}>A aguardar confirmação…</Text>
 
-        <PressableScale style={styles.secondaryBtn} onPress={openHistory}>
-          <Text style={styles.secondaryBtnText}>Acompanhar no Histórico</Text>
-        </PressableScale>
+        <Button
+          label="Acompanhar no Histórico"
+          variant="secondary"
+          onPress={openHistory}
+          style={styles.secondaryBtn}
+        />
         <Pressable style={styles.linkBtn} onPress={close}>
           <Text style={[styles.linkText, { textAlign: "center" }]}>Fechar</Text>
         </Pressable>
@@ -1137,9 +1150,11 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
         <Text style={styles.centerBody}>
           {isPreview ? "Simulação: nada foi cobrado." : "A tua encomenda já está registada."}
         </Text>
-        <PressableScale style={styles.primaryBtn} onPress={openHistory}>
-          <Text style={styles.primaryBtnText}>Ver no Histórico</Text>
-        </PressableScale>
+        <Button
+          label="Ver no Histórico"
+          onPress={openHistory}
+          style={styles.primaryBtn}
+        />
         <Pressable style={styles.linkBtn} onPress={close}>
           <Text style={[styles.linkText, { textAlign: "center" }]}>Fechar</Text>
         </Pressable>
@@ -1153,9 +1168,11 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
       <FadeSlide delay={200} style={styles.centerInner}>
         <Text style={styles.centerTitle}>Pagamento não concluído</Text>
         <Text style={styles.centerBody}>{error || STATUS_MESSAGES.failed}</Text>
-        <PressableScale style={styles.primaryBtn} onPress={retry}>
-          <Text style={styles.primaryBtnText}>Tentar novamente</Text>
-        </PressableScale>
+        <Button
+          label="Tentar novamente"
+          onPress={retry}
+          style={styles.primaryBtn}
+        />
         <Pressable style={styles.linkBtn} onPress={close}>
           <Text style={[styles.linkText, { textAlign: "center" }]}>Fechar</Text>
         </Pressable>
@@ -1232,7 +1249,7 @@ export default function PaymentSheet({ product, visible, onClose, onPaid, onView
 /* Estilos — planos, cantos pequenos, bordas finas, sombras mínimas */
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: "flex-end", alignItems: "center" },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(22,35,28,0.55)" },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(30,42,36,0.55)" },
   sheet: {
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: 16,
@@ -1246,90 +1263,86 @@ const styles = StyleSheet.create({
   },
   grabber: { alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: COLORS.border, marginBottom: 10 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 10 },
-  title: { fontSize: 19, fontWeight: "800", color: COLORS.text },
-  closeBtn: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.canvas },
+  title: { fontSize: 20, fontWeight: "800", color: COLORS.text },
+  closeBtn: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.canvas },
 
   stepWrap: { paddingBottom: 12 },
   segRow: { flexDirection: "row", gap: 6 },
   segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: COLORS.border, overflow: "hidden" },
   segmentFill: { height: "100%", borderRadius: 2, backgroundColor: COLORS.primary },
-  stepLabel: { flex: 1, marginTop: 6, fontSize: 10.5, fontWeight: "700", color: COLORS.faint },
+  stepLabel: { flex: 1, marginTop: 6, fontSize: 12, fontWeight: "700", color: COLORS.faint },
   stepLabelActive: { color: COLORS.primaryDark },
 
   productRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12, backgroundColor: COLORS.canvas, borderWidth: 1, borderColor: COLORS.border },
   productIcon: { width: 44, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.primarySoft },
-  productName: { fontSize: 15, fontWeight: "800", color: COLORS.text },
-  productSub: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  productName: { fontSize: 16, fontWeight: "800", color: COLORS.text },
+  productSub: { fontSize: 13, color: COLORS.muted, marginTop: 2 },
 
-  label: { fontSize: 12, fontWeight: "700", color: COLORS.muted, marginTop: 18, marginBottom: 8 },
-  input: { height: 48, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 14, fontSize: 14.5, color: COLORS.text, backgroundColor: COLORS.surface },
-  inputFocus: { borderColor: COLORS.primary, backgroundColor: COLORS.primarySoft },
+  label: { fontSize: 14, fontWeight: "700", color: COLORS.text, marginTop: 18, marginBottom: 8 },
+  input: { height: 48, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 14, fontSize: 16, color: COLORS.text, backgroundColor: COLORS.surface },
 
   mapBtn: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.canvas, marginTop: 10 },
   mapBtnOn: { borderColor: COLORS.primary, backgroundColor: COLORS.primarySoft },
   mapBtnIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.primarySoft },
   mapBtnIconOn: { backgroundColor: COLORS.primary },
-  mapBtnTitle: { fontSize: 13.5, fontWeight: "800", color: COLORS.text },
-  mapBtnSub: { fontSize: 11.5, color: COLORS.muted, marginTop: 2 },
+  mapBtnTitle: { fontSize: 15, fontWeight: "800", color: COLORS.text },
+  mapBtnSub: { fontSize: 13, color: COLORS.muted, marginTop: 2 },
 
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 14 },
   qtyBtn: { width: 44, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.canvas, borderWidth: 1, borderColor: COLORS.border },
-  qtyValue: { minWidth: 52, textAlign: "center", fontSize: 22, fontWeight: "900", color: COLORS.text },
-  qtyHint: { fontSize: 11.5, color: COLORS.faint, marginLeft: "auto" },
+  qtyValue: { minWidth: 52, textAlign: "center", fontSize: 22, fontWeight: "800", color: COLORS.text },
+  qtyHint: { fontSize: 13, color: COLORS.faint, marginLeft: "auto" },
   chipRow: { gap: 8, paddingTop: 12 },
-  chip: { paddingHorizontal: 13, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border },
+  chip: { paddingHorizontal: 14, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border },
   chipOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  chipText: { fontSize: 12.5, fontWeight: "700", color: COLORS.text },
+  chipText: { fontSize: 14, fontWeight: "700", color: COLORS.text },
   chipTextOn: { color: "#FFFFFF" },
 
   method: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, marginBottom: 10, backgroundColor: COLORS.surface },
   methodActive: { borderColor: COLORS.primary, backgroundColor: COLORS.primarySoft },
   methodOff: { opacity: 0.45 },
   methodIcon: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.primarySoft },
-  methodTitle: { fontSize: 14, fontWeight: "800", color: COLORS.text },
-  methodSub: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  methodTitle: { fontSize: 15, fontWeight: "800", color: COLORS.text },
+  methodSub: { fontSize: 13, color: COLORS.muted, marginTop: 2 },
 
   totalBox: { marginTop: 18, padding: 16, borderRadius: 12, backgroundColor: COLORS.canvas, borderWidth: 1, borderColor: COLORS.border },
-  totalLabel: { fontSize: 12, color: COLORS.muted, fontWeight: "600" },
-  totalValue: { fontSize: 28, fontWeight: "900", color: COLORS.primaryDark, marginTop: 2 },
+  totalLabel: { fontSize: 14, color: COLORS.muted, fontWeight: "600" },
+  totalValue: { fontSize: 28, fontWeight: "800", color: COLORS.primaryDark, marginTop: 2 },
   hintRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
-  totalHint: { flex: 1, fontSize: 11.5, color: COLORS.faint },
+  totalHint: { flex: 1, fontSize: 13, color: COLORS.faint },
 
-  error: { marginTop: 14, padding: 12, borderRadius: 10, backgroundColor: COLORS.redSoft, color: COLORS.red, fontSize: 12.5, lineHeight: 18, overflow: "hidden" },
+  error: { marginTop: 14, padding: 12, borderRadius: 10, backgroundColor: COLORS.redSoft, color: COLORS.red, fontSize: 14, lineHeight: 20, overflow: "hidden" },
 
-  primaryBtn: { height: 52, borderRadius: 12, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.primary, marginTop: 18, alignSelf: "stretch" },
-  primaryBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-  btnDisabled: { opacity: 0.45 },
-  secondaryBtn: { height: 46, borderRadius: 10, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.primary, marginTop: 14, alignSelf: "stretch" },
-  secondaryBtnText: { color: COLORS.primaryDark, fontSize: 13.5, fontWeight: "800" },
+  primaryBtn: { marginTop: 18, alignSelf: "stretch" },
+  secondaryBtn: { marginTop: 14, alignSelf: "stretch" },
   linkBtn: { paddingVertical: 14, alignSelf: "stretch" },
-  linkText: { color: COLORS.muted, fontSize: 13.5, fontWeight: "700" },
+  linkText: { color: COLORS.muted, fontSize: 15, fontWeight: "700" },
 
   previewBtn: { flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", padding: 10, borderRadius: 10, backgroundColor: COLORS.accentSoft },
-  previewText: { color: COLORS.accent, fontSize: 11.5, fontWeight: "700" },
-  previewTag: { alignSelf: "center", color: COLORS.accent, fontSize: 10.5, fontWeight: "800", backgroundColor: COLORS.accentSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, marginBottom: 8, overflow: "hidden" },
+  previewText: { color: COLORS.accentText, fontSize: 13, fontWeight: "700" },
+  previewTag: { alignSelf: "center", color: COLORS.accentText, fontSize: 12, fontWeight: "800", backgroundColor: COLORS.accentSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, marginBottom: 8, overflow: "hidden" },
 
   center: { alignItems: "center", paddingTop: 12 },
   centerInner: { alignItems: "center", alignSelf: "stretch" },
   centerTitle: { fontSize: 17, fontWeight: "800", color: COLORS.text, textAlign: "center", marginTop: 10 },
-  centerBody: { fontSize: 13, color: COLORS.muted, textAlign: "center", lineHeight: 19, marginTop: 6 },
-  bigAmount: { fontSize: 32, fontWeight: "900", color: COLORS.text, textAlign: "center", marginTop: 4 },
+  centerBody: { fontSize: 14, color: COLORS.muted, textAlign: "center", lineHeight: 19, marginTop: 6 },
+  bigAmount: { fontSize: 32, fontWeight: "800", color: COLORS.text, textAlign: "center", marginTop: 4 },
   resultIcon: { width: 76, height: 76, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   burstWrap: { width: 160, height: 140, alignItems: "center", justifyContent: "center" },
   particle: { position: "absolute", width: 9, height: 9, borderRadius: 5 },
   successRing: { position: "absolute", width: 90, height: 90, borderRadius: 45, borderWidth: 3, borderColor: COLORS.primary },
 
   countdown: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: COLORS.accentSoft },
-  countdownText: { fontSize: 12, fontWeight: "800", color: COLORS.accent },
+  countdownText: { fontSize: 14, fontWeight: "800", color: COLORS.accentText },
 
   refBox: { marginTop: 16, padding: 16, borderRadius: 12, backgroundColor: COLORS.canvas, borderWidth: 1, borderColor: COLORS.border },
-  refIntro: { fontSize: 13, color: COLORS.muted, lineHeight: 19, marginBottom: 6 },
+  refIntro: { fontSize: 14, color: COLORS.muted, lineHeight: 19, marginBottom: 6 },
   refLine: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
-  refKey: { fontSize: 12.5, color: COLORS.muted },
-  refVal: { fontSize: 16, fontWeight: "900", color: COLORS.text, letterSpacing: 0.5 },
+  refKey: { fontSize: 14, color: COLORS.muted },
+  refVal: { fontSize: 16, fontWeight: "800", color: COLORS.text, letterSpacing: 0.5 },
 
   waitRow: { alignItems: "center", marginTop: 26, marginBottom: 8 },
-  waitText: { fontSize: 13, fontWeight: "700", color: COLORS.primaryDark, textAlign: "center", marginBottom: 14 },
+  waitText: { fontSize: 14, fontWeight: "700", color: COLORS.primaryDark, textAlign: "center", marginBottom: 14 },
   dotsRow: { flexDirection: "row", gap: 7, height: 18, alignItems: "flex-end" },
   waitDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: COLORS.primary },
 
@@ -1354,19 +1367,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   processingTitle: { fontSize: 18, fontWeight: "800", color: COLORS.text, textAlign: "center", marginTop: 18 },
-  processingBody: { fontSize: 12, color: COLORS.faint, textAlign: "center" },
-  availabilityMessage: { marginBottom: 8, color: COLORS.muted, fontSize: 11.5, lineHeight: 16 },
+  processingBody: { fontSize: 13, color: COLORS.muted, textAlign: "center" },
+  availabilityMessage: { marginBottom: 8, color: COLORS.muted, fontSize: 13, lineHeight: 18 },
   availabilityError: { marginBottom: 8, padding: 10, borderRadius: 9, backgroundColor: COLORS.redSoft },
-  availabilityErrorText: { color: COLORS.red, fontSize: 11.5, lineHeight: 16 },
+  availabilityErrorText: { color: COLORS.red, fontSize: 13, lineHeight: 18 },
   pList: { alignSelf: "stretch", marginTop: 16, gap: 10, paddingHorizontal: 24 },
   pRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   pIconBox: { width: 22, height: 22, alignItems: "center", justifyContent: "center" },
   pDone: { width: 20, height: 20, borderRadius: 10, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center" },
   pActive: { width: 14, height: 14, borderRadius: 7, backgroundColor: COLORS.accent },
   pPending: { width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.border },
-  pText: { fontSize: 13.5, fontWeight: "600", color: COLORS.faint },
+  pText: { fontSize: 15, fontWeight: "600", color: COLORS.muted },
   pTextActive: { color: COLORS.text, fontWeight: "800" },
-  pTextDone: { color: COLORS.muted },
+  pTextDone: { color: COLORS.primaryDark },
   shimmerTrack: { width: 200, height: 4, borderRadius: 2, backgroundColor: COLORS.primarySoft, overflow: "hidden", marginTop: 20 },
   shimmerBar: { width: 80, height: 4, borderRadius: 2, backgroundColor: COLORS.primary },
   lockRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 16 },

@@ -16,6 +16,7 @@ import {
   Text,
   UIManager,
   View,
+  useWindowDimensions,
 } from "react-native";
 
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
@@ -26,7 +27,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import PaymentSheet from "@/components/PaymentSheet";
 import ProductCard, { Product } from "@/components/ProductCard";
 import AgrilinkAdCard from "../components/AgrilinkAdCard";
-import BottomToolbar from "../components/BottomToolbar";
 import Icon, { IconName } from "../components/Icon";
 import ProcessingScreen from "../components/ProcessingScreen";
 import UserConnections from "../components/UserConnections";
@@ -51,118 +51,129 @@ const COUNTRIES: { code: string; flag: string; currency: string; language: AppLa
   { code: "ZM", flag: "🇿🇲", currency: "ZMW", language: "en-ZA" },
 ];
 
-const CATEGORIES: { id: string; name: string; icon: IconName }[] = [
-  { id: "all", name: "Todos", icon: "grid" },
-  { id: "frutas", name: "Frutas", icon: "apple" },
-  { id: "citrus", name: "Cítricos", icon: "citrus" },
-  { id: "legumes", name: "Legumes", icon: "leaf" },
-  { id: "verduras", name: "Verduras", icon: "sprout" },
-  { id: "cereais", name: "Cereais", icon: "layers" },
-  { id: "temperos", name: "Temperos", icon: "flask" },
-  { id: "pescado", name: "Pescado", icon: "fish" },
-  { id: "carnes", name: "Carnes", icon: "utensils" },
-  { id: "ovos", name: "Ovos", icon: "egg" },
-  { id: "paes", name: "Pães", icon: "coffee" },
-  { id: "lacteos", name: "Lácteos", icon: "droplet" },
-  { id: "bebidas", name: "Bebidas", icon: "wine" },
-  { id: "processados", name: "Processados", icon: "package" },
+const CATEGORIES: { id: string; name: string; emoji: string }[] = [
+  { id: "all", name: "Todos", emoji: "🧺" },
+  { id: "campo", name: "Do campo", emoji: "🌾" },
+  { id: "frutas", name: "Frutas", emoji: "🍌" },
+  { id: "citrus", name: "Cítricos", emoji: "🍊" },
+  { id: "legumes", name: "Legumes", emoji: "🍅" },
+  { id: "verduras", name: "Verduras", emoji: "🥬" },
+  { id: "tuberculos", name: "Tubérculos", emoji: "🍠" },
+  { id: "cereais", name: "Cereais", emoji: "🌽" },
+  { id: "leguminosas", name: "Feijões", emoji: "🫘" },
+  { id: "frutossecos", name: "Ginguba e secos", emoji: "🥜" },
+  { id: "oleos", name: "Óleos e palma", emoji: "🫙" },
+  { id: "farinhas", name: "Fuba e farinhas", emoji: "🥣" },
+  { id: "temperos", name: "Temperos", emoji: "🌶️" },
+  { id: "pescado", name: "Peixe", emoji: "🐟" },
+  { id: "mariscos", name: "Mariscos", emoji: "🦐" },
+  { id: "carnes", name: "Carnes", emoji: "🥩" },
+  { id: "aves", name: "Aves", emoji: "🐔" },
+  { id: "ovos", name: "Ovos", emoji: "🥚" },
+  { id: "lacteos", name: "Lácteos", emoji: "🧀" },
+  { id: "mel", name: "Mel", emoji: "🍯" },
+  { id: "cafe", name: "Café e cacau", emoji: "☕" },
+  { id: "paes", name: "Pães", emoji: "🍞" },
+  { id: "bebidas", name: "Bebidas", emoji: "🧃" },
+  { id: "artesanais", name: "Artesanais", emoji: "🏺" },
+  { id: "processados", name: "Processados", emoji: "📦" },
 ];
 
 const CATEGORY_TRANSLATION_KEYS: Record<string, string> = {
   all: "home.all",
+  campo: "home.farm",
   frutas: "home.fruits",
   citrus: "home.citrus",
   legumes: "home.vegetables",
   verduras: "home.greens",
+  tuberculos: "home.tubers",
   cereais: "home.grains",
+  leguminosas: "home.legumes",
+  frutossecos: "home.nuts",
+  oleos: "home.oils",
+  farinhas: "home.flours",
   temperos: "home.spices",
   pescado: "home.fish",
+  mariscos: "home.seafood",
   carnes: "home.meat",
+  aves: "home.poultry",
   ovos: "home.eggs",
-  paes: "home.bread",
   lacteos: "home.dairy",
+  mel: "home.honey",
+  cafe: "home.coffee",
+  paes: "home.bread",
   bebidas: "home.drinks",
+  artesanais: "home.artisanal",
   processados: "home.processedFoods",
 };
 
+// Mesmas palavras-chave da web.
 const CATEGORY_MAP: Record<string, string[]> = {
-  frutas: ["banana", "maçã", "maca", "manga", "abacaxi", "mamão", "mamao", "goiaba", "melancia", "abacate"],
-  citrus: ["laranja", "limão", "limao", "tangerina", "toranja"],
-  legumes: ["tomate", "cenoura", "mandioca", "batata", "batata-doce", "cebola", "alho", "pepino"],
-  verduras: ["alface", "couve", "espinafre", "repolho", "rúcula", "rucula"],
-  cereais: ["milho", "arroz", "trigo", "feijão", "feijao", "soja"],
-  temperos: ["pimenta", "gengibre", "canela", "cravo"],
-  pescado: ["peixe", "tilápia", "tilapia", "sardinha", "cacusso"],
-  carnes: ["carne", "frango", "boi", "porco", "cabrito"],
-  ovos: ["ovo", "ovos"],
-  paes: ["pão", "pao"],
-  lacteos: ["leite", "queijo", "iogurte"],
-  bebidas: ["sumo", "suco", "água", "agua", "bebida"],
-  processados: ["farinha", "pão", "pao", "massa", "óleo", "oleo", "enlatado", "embalado"],
+  tuberculos: ["mandioca", "batata", "batata-doce", "inhame"],
+  leguminosas: ["feijao", "soja", "ervilha", "lentilha", "macunde"],
+  frutossecos: ["ginguba", "amendoim", "caju", "castanha", "noz"],
+  oleos: ["oleo", "azeite", "dendem", "palma"],
+  farinhas: ["fuba", "farinha", "bombo"],
+  mariscos: ["marisco", "camarao", "lagosta", "caranguejo", "lula", "polvo", "choco", "ameijoa", "mexilhao"],
+  aves: ["frango", "galinha", "pato", "peru", "codorniz"],
+  mel: ["mel"],
+  cafe: ["cafe", "cacau"],
+  artesanais: ["artesanal", "caseiro", "tradicional"],
+  frutas: ["fruta", "manga", "banana", "abacate", "maçã", "maca", "ananás", "ananas", "papaia", "mamão", "mamao", "pera", "uva", "melancia", "melao", "melão"],
+  citrus: ["laranja", "limão", "limao", "tangerina", "lima", "citrino"],
+  legumes: ["cenoura", "batata", "beterraba", "mandioca", "inhame", "abóbora", "abobora", "tomate", "cebola", "alho"],
+  verduras: ["alface", "couve", "espinafre", "folha", "rúcula", "rucula", "agrião", "agriao", "verdura"],
+  cereais: ["milho", "arroz", "trigo", "feijão", "feijao", "soja", "aveia", "cereal"],
+  temperos: ["pimenta", "jindungo", "gengibre", "tempero", "salsa", "coentro", "manjericão", "manjericao"],
+  pescado: ["peixe", "pescado", "camarão", "camarao", "marisco", "bacalhau"],
+  carnes: ["carne", "frango", "vaca", "porco", "cabrito"],
+  ovos: ["ovo"],
+  paes: ["pão", "pao", "padaria", "biscoito"],
+  lacteos: ["leite", "queijo", "iogurte", "manteiga", "lácteo", "lacteo"],
+  bebidas: ["suco", "sumo", "bebida", "café", "cafe", "chá", "cha"],
 };
 
-// Os mocks só aparecem quando NÃO existem produtos reais no Supabase.
-const mockProduct = (
-  n: string,
-  type: string,
-  description: string,
-  quantity: number,
-  harvest_date: string,
-  price: number,
-  province: string,
-  municipality: string,
-  farmer: string,
-  photos: string[],
-  likes: number,
-  lat: number,
-  lng: number,
-  verified: boolean,
-  daysAgo: number
-): Product => ({
-  id: `mock-${type.toLowerCase()}-${n}`,
-  product_type: type,
-  description,
-  quantity,
-  harvest_date,
-  price,
-  province_id: province,
-  municipality_id: municipality,
-  farmer_name: farmer,
-  contact: `+244 900 000 ${n}`,
-  photos,
-  status: "active",
-  created_at: new Date(Date.now() - daysAgo * 86400000).toISOString(),
-  user_id: `mock-user-${n}`,
-  location_lat: lat,
-  location_lng: lng,
-  likes_count: likes,
-  is_liked: false,
-  comments: [],
-  commentsLoaded: true,
-  user_verified: verified,
-});
+// "Do campo" junta tudo o que vem da produção agrícola.
+CATEGORY_MAP.campo = ["frutas", "citrus", "legumes", "verduras", "tuberculos", "cereais", "leguminosas", "frutossecos"]
+  .flatMap((id) => CATEGORY_MAP[id]);
 
-const MOCK_PRODUCTS: Product[] = [
-  mockProduct("001", "Tomate", "Tomate fresco selecionado, ideal para mercados, restaurantes e distribuidores.", 2500, "2026-09-25", 850, "Bengo", "Dande", "Agro Bengo", [
-    "https://images.unsplash.com/photo-1546094096-0df4bcaaa337?w=1200",
-    "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=1200",
-    "https://images.unsplash.com/photo-1561136594-7f68413baa99?w=1200",
-  ], 24, -8.8, 13.2, true, 0),
-  mockProduct("002", "Mandioca", "Mandioca fresca para fornecimento em quantidade. Disponível para compradores B2B.", 8000, "2026-10-02", 420, "Uíge", "Uíge", "Cooperativa Uíge Verde", [
-    "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=1200",
-    "https://images.unsplash.com/photo-1603048719539-9ecb4f1f3b4f?w=1200",
-    "https://images.unsplash.com/photo-1582515073490-399813b9d3a2?w=1200",
-  ], 17, -7.6, 15.1, true, 1),
-  mockProduct("003", "Milho", "Milho amarelo produzido por agricultores locais, disponível para compradores e distribuidores.", 12000, "2026-10-10", 650, "Huambo", "Huambo", "Agro Huambo", [
-    "https://images.unsplash.com/photo-1551754655-cd27e38d2076?w=1200",
-    "https://images.unsplash.com/photo-1601593768792-7c4e7c0d7c6b?w=1200",
-    "https://images.unsplash.com/photo-1603048719539-9ecb4f1f3b4f?w=1200",
-  ], 31, -12.7, 15.7, true, 2),
-  mockProduct("004", "Banana", "Banana fresca para comercialização. Produção disponível para supermercados e distribuidores.", 4500, "2026-09-28", 700, "Malanje", "Malanje", "Fazenda Malanje", [
-    "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=1200",
-    "https://images.unsplash.com/photo-1528825871115-3581a5387919?w=1200",
-    "https://images.unsplash.com/photo-1603833665858-e61d17a86224?w=1200",
-  ], 12, -9.5, 16.3, false, 3),
+const normalizeText = (value: string) =>
+  value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+// Compara palavras inteiras (com plural), para "mel" não apanhar "melancia".
+function hasKeyword(text: string, keywords: string[]) {
+  // Plurais em "ões"/"ães" passam ao singular (limões, feijões, pães).
+  const singular = normalizeText(text).replace(/(oes|aes)\b/g, "ao");
+  const clean = ` ${singular.replace(/[^a-z0-9]+/g, " ")} `;
+  return keywords.some((keyword) => {
+    const word = normalizeText(keyword).replace(/[^a-z0-9]+/g, " ");
+    return clean.includes(` ${word} `) || clean.includes(` ${word}s `) || clean.includes(` ${word}es `);
+  });
+}
+
+/* ---------------------------- abas de compra ---------------------------- */
+
+type PurchaseTab = "now" | "future";
+
+// "Comprar agora": pronto ou com colheita em menos de 5 dias (igual à web).
+const IMMEDIATE_WINDOW_DAYS = 5;
+
+function isAvailableForImmediatePurchase(harvestDate?: string | null) {
+  if (!harvestDate) return true;
+  const [year, month, day] = harvestDate.slice(0, 10).split("-").map(Number);
+  if (!year || !month || !day) return true;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const harvest = new Date(year, month - 1, day);
+  const daysLeft = Math.round((harvest.getTime() - today.getTime()) / 86400000);
+  return daysLeft < IMMEDIATE_WINDOW_DAYS;
+}
+
+const GOLD = "#E5A62B";
+
+const PURCHASE_TABS: { id: PurchaseTab; titleKey: string; title: string; descriptionKey: string; description: string; icon: IconName }[] = [
+  { id: "now", titleKey: "home.buyNow", title: "Comprar agora", descriptionKey: "home.buyNowDescription", description: "Pronto ou em menos de 5 dias", icon: "cart" },
+  { id: "future", titleKey: "home.buyFuture", title: "Compras de futuro", descriptionKey: "home.buyFutureDescription", description: "Colheitas previstas", icon: "sprout" },
 ];
 
 /* ------------------------------ categoria pill ------------------------------ */
@@ -182,16 +193,38 @@ function CategoryPill({
     <PressableScale
       onPress={onPress}
       scale={0.93}
-      className="h-[40px] flex-row items-center gap-[7px] rounded-[10px] px-[15px]"
-      style={[
-        { backgroundColor: selected ? COLORS.primary : COLORS.white },
-        selected ? SHADOW.glow : SHADOW.tiny,
-      ]}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      style={{ alignSelf: "flex-start", flexGrow: 0, flexShrink: 0 }}
     >
-      <Icon name={category.icon} size={16} color={selected ? COLORS.white : COLORS.primary} />
-      <Text className={`text-[13px] ${selected ? "font-extrabold text-white" : "font-bold text-[#16231C]"}`}>
-        {label}
-      </Text>
+      {/* Sem sombra; a largura acompanha o tamanho da palavra. */}
+      <View
+        style={{
+          alignSelf: "flex-start",
+          height: 44,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          paddingLeft: 5,
+          paddingRight: 14,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: selected ? COLORS.primary : "#E6EBE6",
+          backgroundColor: selected ? COLORS.primary : COLORS.white,
+        }}
+      >
+        <View
+          style={{
+            width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center",
+            backgroundColor: selected ? COLORS.white : "#EAF5ED",
+          }}
+        >
+          <Text style={{ fontSize: 17 }}>{category.emoji}</Text>
+        </View>
+        <Text numberOfLines={1} className="text-[13px] font-bold" style={{ color: selected ? COLORS.white : "#16231C" }}>
+          {label}
+        </Text>
+      </View>
     </PressableScale>
   );
 }
@@ -213,20 +246,25 @@ function HomeFeed() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const { isGuest } = useUserRole();
+  const isCompactHeader = screenWidth < 430;
+  const isNarrowHeader = screenWidth < 390;
 
   const [products, setProducts] = useState<Product[]>([]);
   const [ads, setAds] = useState<AgrilinkAd[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [hasRealProducts, setHasRealProducts] = useState(false);
+  const [feedError, setFeedError] = useState(false);
+  const [purchaseTab, setPurchaseTab] = useState<PurchaseTab>("now");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedCountry, setSelectedCountry] = useState(COUNTRIES[0]);
   const [countryModalVisible, setCountryModalVisible] = useState(false);
   const [search, setSearch] = useState("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [connectedUserIds, setConnectedUserIds] = useState<string[]>([]);
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => {
@@ -305,13 +343,40 @@ function HomeFeed() {
     }
   }, []);
 
+  const loadUnreadMessages = useCallback(async (userId: string | null) => {
+    if (!userId) {
+      setUnreadMessages(0);
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("conversations")
+      .select("unread_count")
+      .or(`user_id.eq.${userId},participant_id.eq.${userId}`);
+
+    if (error) {
+      console.warn("[Home] Não foi possível carregar mensagens por ler:", error);
+      return;
+    }
+
+    setUnreadMessages(
+      (data ?? []).reduce(
+        (total, conversation) => total + Math.max(0, conversation.unread_count ?? 0),
+        0,
+      ),
+    );
+  }, []);
+
   const loadProducts = async () => {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const userId = sessionData.session?.user?.id || null;
 
       setCurrentUserId(userId);
-      await loadUnreadNotifications(userId);
+      await Promise.all([
+        loadUnreadNotifications(userId),
+        loadUnreadMessages(userId),
+      ]);
 
       const [adminAllowed, activeAds] = await Promise.all([
         userId ? isAgrilinkAdmin().catch(() => false) : Promise.resolve(false),
@@ -345,8 +410,7 @@ function HomeFeed() {
 
       if (error) {
         console.log("Erro ao carregar produtos:", error);
-        setHasRealProducts(false);
-        setProducts(MOCK_PRODUCTS);
+        setFeedError(true);
         return;
       }
 
@@ -360,12 +424,11 @@ function HomeFeed() {
         user_verified: !!item.user_verified,
       }));
 
+      setFeedError(false);
       if (loadedProducts.length === 0) {
-        setHasRealProducts(false);
-        setProducts(MOCK_PRODUCTS);
+        setProducts([]);
         return;
       }
-      setHasRealProducts(true);
 
       // Fotos de perfil dos produtores (tabela "users", coluna "avatar_url").
       // Falha em silêncio e o cartão mostra as iniciais.
@@ -414,8 +477,7 @@ function HomeFeed() {
       setProducts(loadedProducts);
     } catch (error) {
       console.log("Erro inesperado:", error);
-      setHasRealProducts(false);
-      setProducts(MOCK_PRODUCTS);
+      setFeedError(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -460,7 +522,9 @@ function HomeFeed() {
   };
 
   const filteredProducts = useMemo(() => {
-    let result = [...products];
+    let result = products.filter(
+      (p) => isAvailableForImmediatePurchase(p.harvest_date) === (purchaseTab === "now"),
+    );
 
     if (search.trim()) {
       const text = search.toLowerCase().trim();
@@ -475,15 +539,16 @@ function HomeFeed() {
     if (selectedCategory !== "all") {
       result = result.filter((p) => {
         if (selectedCategory === "processados") return p.is_processed === true;
-        const type = p.product_type?.toLowerCase().trim() || "";
-        const words = CATEGORY_MAP[selectedCategory];
-        if (!words) return type.includes(selectedCategory);
-        return words.some((w) => type.includes(w));
+        const category = (p as any).category;
+        if (category === selectedCategory || (selectedCategory === "temperos" && category === "tempero")) return true;
+        // "Artesanais" também procura na descrição.
+        const text = selectedCategory === "artesanais" ? `${p.product_type} ${p.description}` : p.product_type || "";
+        return hasKeyword(text, CATEGORY_MAP[selectedCategory] ?? [selectedCategory]);
       });
     }
 
     return result;
-  }, [products, search, selectedCategory]);
+  }, [products, search, selectedCategory, purchaseTab]);
 
   const prioritizedProducts = useMemo(
     () =>
@@ -531,13 +596,6 @@ function HomeFeed() {
   const adsCount = useMemo(() => feedItems.filter((item) => item.type === "ad").length, [feedItems]);
 
   const openPayment = (product: Product) => {
-    if (product.id.startsWith("mock-")) {
-      Alert.alert(
-        "Demonstração",
-        "Esta publicação é apenas uma demonstração. As compras estarão disponíveis nas publicações reais."
-      );
-      return;
-    }
     if (!currentUserId) {
       requireLogin();
       return;
@@ -579,41 +637,99 @@ function HomeFeed() {
       <View className="flex-1 bg-canvas">
         {/* HEADER */}
         <View
-          className="z-10 flex-row items-center justify-between bg-surface px-[18px] pb-3"
+          className={`z-10 flex-row items-center justify-between bg-surface ${
+            isNarrowHeader ? "px-[14px]" : "px-[18px]"
+          } pb-3`}
           style={{ paddingTop: insets.top + 14, height: headerHeight }}
         >
-          <Image source={Logo} style={{ width: 138, height: 48 }} resizeMode="contain" />
+          <Image
+            source={Logo}
+            style={{
+              width: isNarrowHeader ? 78 : isCompactHeader ? 108 : 138,
+              height: isNarrowHeader ? 32 : isCompactHeader ? 40 : 48,
+            }}
+            resizeMode="contain"
+          />
 
-          <View className="flex-row items-center gap-[10px]">
+          <View
+            className={`flex-row items-center ${
+              isNarrowHeader ? "gap-1" : isCompactHeader ? "gap-[6px]" : "gap-[10px]"
+            }`}
+          >
             <PressableScale
               onPress={openCountryModal}
-              className="flex-row items-center gap-2 rounded-[10px] bg-[#EAF5ED] py-[6px] pl-[10px] pr-[12px]"
+              className={`flex-row items-center rounded-[10px] bg-[#EAF5ED] ${
+                isNarrowHeader
+                  ? "gap-1 py-[6px] px-2"
+                  : isCompactHeader
+                  ? "gap-1 py-[6px] pl-2 pr-2"
+                  : "gap-2 py-[6px] pl-[10px] pr-[12px]"
+              }`}
             >
-              <Text className="text-[20px]">{selectedCountry.flag}</Text>
+              <Text className={isCompactHeader ? "text-[18px]" : "text-[20px]"}>
+                {selectedCountry.flag}
+              </Text>
               <View>
-                <Text className="text-[10px] font-semibold text-[#78877D]">{t("home.country")}</Text>
-                <Text className="text-[12px] font-extrabold text-[#16231C]">
+                <Text className={`font-semibold text-[#78877D] ${isCompactHeader ? "text-[9px]" : "text-[10px]"}`}>
+                  {t("home.country")}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  className={`font-extrabold text-[#16231C] ${isCompactHeader ? "text-[11px]" : "text-[12px]"}`}
+                  style={{
+                    maxWidth: isNarrowHeader ? 58 : isCompactHeader ? 78 : 130,
+                  }}
+                >
                   {t(`home.countries.${selectedCountry.code}`)}
                 </Text>
               </View>
-              <Icon name="chevron-down" size={15} color={COLORS.text} />
+              <Icon name="chevron-down" size={isCompactHeader ? 14 : 15} color={COLORS.text} />
             </PressableScale>
 
             {!isGuest ? (
-              <PressableScale
-                onPress={() => router.push("/notifications")}
-                scale={0.9}
-                className="h-10 w-10 items-center justify-center rounded-[10px] bg-[#EAF5ED]"
-              >
-                <Icon name="bell" size={20} color={COLORS.text} />
-                {unreadNotifications > 0 ? (
-                  <View className="absolute -right-0.5 -top-0.5 h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[#E0523A] px-1">
-                    {unreadNotifications <= 9 ? (
-                      <Text className="text-[10px] font-extrabold text-white">{unreadNotifications}</Text>
-                    ) : null}
-                  </View>
-                ) : null}
-              </PressableScale>
+              <>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    unreadMessages > 0
+                      ? `Mensagens, ${unreadMessages} por ler`
+                      : "Mensagens"
+                  }
+                  onPress={() => router.push("/conversations")}
+                  scale={0.9}
+                  className="h-10 w-10 items-center justify-center rounded-[10px] bg-[#EAF5ED]"
+                >
+                  <Icon name="message" size={20} color={COLORS.text} />
+                  {unreadMessages > 0 ? (
+                    <View className="absolute -right-0.5 -top-0.5 h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[#E0523A] px-1">
+                      <Text className="text-[10px] font-extrabold text-white">
+                        {unreadMessages > 99 ? "99+" : unreadMessages}
+                      </Text>
+                    </View>
+                  ) : null}
+                </PressableScale>
+
+                <PressableScale
+                  onPress={() => router.push("/notifications")}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    unreadNotifications > 0
+                      ? `Notificações, ${unreadNotifications} por ler`
+                      : "Notificações"
+                  }
+                  scale={0.9}
+                  className="h-10 w-10 items-center justify-center rounded-[10px] bg-[#EAF5ED]"
+                >
+                  <Icon name="bell" size={20} color={COLORS.text} />
+                  {unreadNotifications > 0 ? (
+                    <View className="absolute -right-0.5 -top-0.5 h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[#E0523A] px-1">
+                      {unreadNotifications <= 9 ? (
+                        <Text className="text-[10px] font-extrabold text-white">{unreadNotifications}</Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </PressableScale>
+              </>
             ) : null}
           </View>
         </View>
@@ -666,48 +782,64 @@ function HomeFeed() {
               {/* Pesquisa */}
               <PressableScale
                 onPress={() => router.push("/search")}
-                className="mx-4 mb-4 mt-4 h-[50px] flex-row items-center gap-[10px] rounded-[12px] bg-white pl-[18px] pr-[7px]"
+                accessibilityRole="search"
+                className="mx-4 mb-4 mt-4 h-[54px] flex-row items-center gap-[10px] rounded-[12px] bg-white pl-[7px] pr-[7px]"
                 style={SHADOW.soft}
                 scale={0.98}
               >
-                <Icon name="search" size={18} color={COLORS.muted} />
-                <Text className="flex-1 text-[15px] text-[#78877D]">{t("home.search")}</Text>
+                <View className="h-10 w-10 items-center justify-center rounded-[10px] bg-[#EAF5ED]">
+                  <Icon name="search" size={18} color={COLORS.primary} />
+                </View>
+                <Text numberOfLines={1} className="flex-1 text-[14.5px] font-medium text-[#78877D]">
+                  {t("home.search")}
+                </Text>
                 <View
-                  style={{ width: 38, height: 38, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.primary }}
+                  style={{ width: 40, height: 40, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.primary }}
                 >
-                  <Icon name="search" size={16} color={COLORS.white} />
+                  <Icon name="arrow-right" size={17} color={COLORS.white} />
                 </View>
               </PressableScale>
 
-              {/* Duas entradas principais */}
-              <View className="mx-4 mb-5 flex-row gap-3">
-                <View
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: true }}
-                  style={[{ flex: 1, borderRadius: 12, backgroundColor: COLORS.primary, padding: 14, minHeight: 84, justifyContent: "space-between" }, SHADOW.soft]}
-                >
-                  <View className="h-8 w-8 items-center justify-center rounded-full bg-white/20">
-                    <Icon name="cart" size={16} color={COLORS.white} />
-                  </View>
-                  <Text className="mt-2 text-[13px] font-extrabold text-white">{t("home.buyPlatform")}</Text>
-                </View>
-
-                <PressableScale fill onPress={() => router.push("/green-points")} scale={0.96}>
-                  <View
-                    style={[
-                      { flex: 1, borderRadius: 12, backgroundColor: COLORS.white, padding: 14, minHeight: 84, justifyContent: "space-between" },
-                      SHADOW.soft,
-                    ]}
-                  >
-                    <View className="h-8 w-8 items-center justify-center rounded-full bg-[#EAF5ED]">
-                      <Icon name="map" size={17} color={COLORS.primary} />
-                      <View style={{ position: "absolute", top: 2, right: 3, width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center" }}>
-                        <Icon name="pin" size={7} color={COLORS.white} />
+              {/* Abas de compra */}
+              <View accessibilityRole="tablist" className="mx-4 mb-5 flex-row gap-3">
+                {PURCHASE_TABS.map((tab) => {
+                  const selected = purchaseTab === tab.id;
+                  const accent = tab.id === "future" ? GOLD : COLORS.primary;
+                  const textColor = !selected || tab.id === "future" ? "#16231C" : COLORS.white;
+                  return (
+                    <PressableScale
+                      key={tab.id}
+                      fill
+                      scale={0.96}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
+                      onPress={() => {
+                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                        setPurchaseTab(tab.id);
+                      }}
+                    >
+                      <View
+                        style={[
+                          { flex: 1, borderRadius: 12, backgroundColor: selected ? accent : COLORS.white, padding: 14, minHeight: 104 },
+                          SHADOW.soft,
+                        ]}
+                      >
+                        <View
+                          className="h-8 w-8 items-center justify-center rounded-full"
+                          style={{ backgroundColor: selected ? "rgba(255,255,255,0.28)" : "#EAF5ED" }}
+                        >
+                          <Icon name={tab.icon} size={16} color={selected ? textColor : accent} />
+                        </View>
+                        <Text className="mt-2 text-[13px] font-extrabold" style={{ color: textColor }}>
+                          {t(tab.titleKey, { defaultValue: tab.title })}
+                        </Text>
+                        <Text className="mt-0.5 text-[11px]" style={{ color: textColor, opacity: 0.8 }}>
+                          {t(tab.descriptionKey, { defaultValue: tab.description })}
+                        </Text>
                       </View>
-                    </View>
-                    <Text className="mt-2 text-[13px] font-extrabold text-[#218B4A]">{t("home.buyGreenPoints")}</Text>
-                  </View>
-                </PressableScale>
+                    </PressableScale>
+                  );
+                })}
               </View>
 
               {isAdmin && (
@@ -736,13 +868,13 @@ function HomeFeed() {
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 decelerationRate="fast"
-                contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 2, paddingBottom: 14, gap: 10 }}
+                contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 18, gap: 10 }}
               >
                 {CATEGORIES.map((category) => (
                   <CategoryPill
                     key={category.id}
                     category={category}
-                    label={t(CATEGORY_TRANSLATION_KEYS[category.id])}
+                    label={t(CATEGORY_TRANSLATION_KEYS[category.id], { defaultValue: category.name })}
                     selected={selectedCategory === category.id}
                     onPress={() => selectCategory(category.id)}
                   />
@@ -752,16 +884,13 @@ function HomeFeed() {
               {/* Título do feed */}
               <View className="mb-3 mt-3 flex-row items-center justify-between px-[18px]">
                 <View className="shrink pr-2">
-                  <View className="flex-row items-center gap-2">
-                    <Text className="text-[18px] font-black tracking-tight text-[#16231C]">{t("home.feed")}</Text>
-                    {!hasRealProducts ? (
-                      <View className="rounded-[4px] bg-[#FBEBD3] px-[7px] py-[2px]">
-                        <Text className="text-[8.5px] font-black tracking-wider text-[#B9741A]">{t("home.demo")}</Text>
-                      </View>
-                    ) : null}
-                  </View>
+                  <Text className="text-[18px] font-black tracking-tight text-[#16231C]">
+                    {t("home.availableProducts", { defaultValue: "Produtos disponíveis" })}
+                  </Text>
                   <Text className="mt-0.5 text-[12px] text-[#78877D]">
-                    {hasRealProducts ? t("home.realInventory") : t("home.demoInventory")}
+                    {purchaseTab === "now"
+                      ? t("home.buyNowDescription", { defaultValue: "Pronto ou em menos de 5 dias" })
+                      : t("home.buyFutureDescription", { defaultValue: "Colheitas previstas" })}
                   </Text>
                 </View>
 
@@ -779,10 +908,14 @@ function HomeFeed() {
                 <Icon name="sprout" size={40} color={COLORS.primary} />
               </View>
               <Text className="mt-[16px] text-center text-[17px] font-extrabold text-[#16231C]">
-                {t("home.emptyTitle")}
+                {feedError
+                  ? t("home.loadErrorTitle", { defaultValue: "Não foi possível carregar os produtos" })
+                  : t("home.emptyTitle")}
               </Text>
               <Text className="mt-[7px] text-center text-[13px] leading-5 text-[#78877D]">
-                {t("home.emptyDescription")}
+                {feedError
+                  ? t("home.loadErrorDescription", { defaultValue: "Puxe para baixo para tentar novamente." })
+                  : t("home.emptyDescription")}
               </Text>
               <PressableScale
                 onPress={() => {
@@ -800,14 +933,13 @@ function HomeFeed() {
               <View className="flex-row items-center justify-center gap-[7px] py-[25px]">
                 <Icon name="check-circle" size={18} color={COLORS.primary} />
                 <Text className="text-[11.5px] text-[#78877D]">
-                  {hasRealProducts ? t("home.realPosts") : t("home.demoPosts")}
+                  {t("home.realPosts")}
                 </Text>
               </View>
             ) : null
           }
         />
 
-        <BottomToolbar />
       </View>
 
       {/* MODAL PAÍSES */}

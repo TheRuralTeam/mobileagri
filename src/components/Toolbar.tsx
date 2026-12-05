@@ -8,9 +8,9 @@ import {
   View,
 } from "react-native";
 
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { type Href, useRouter } from "expo-router";
 
+import Icon from "./Icon";
 import { useUserRole } from "../context/RoleContext";
 import RoleActionButton from "./ui/RoleActionButton";
 
@@ -48,7 +48,7 @@ export default function Toolbar({
             onPress={() => router.back()}
             style={styles.iconButton}
           >
-            <Ionicons
+            <Icon
               name="arrow-back"
               size={24}
               color="#1F2937"
@@ -74,7 +74,7 @@ export default function Toolbar({
           style={styles.iconButton}
           onPress={() => router.push((role === "motorista" ? "/entregas" : "/home") as Href)}
         >
-          <Ionicons
+          <Icon
             name="home-outline"
             size={22}
             color="#1F2937"
@@ -85,7 +85,7 @@ export default function Toolbar({
           style={styles.iconButton}
           onPress={() => router.push("/conversations")}
         >
-          <Ionicons
+          <Icon
             name="chatbubbles-outline"
             size={22}
             color="#1F2937"
@@ -98,7 +98,7 @@ export default function Toolbar({
           style={styles.iconButton}
           onPress={() => router.push("/mapa")}
         >
-          <Ionicons
+          <Icon
             name="map-outline"
             size={22}
             color="#1F2937"
@@ -109,7 +109,7 @@ export default function Toolbar({
           style={styles.profileWrapper}
           onPress={() => router.push("/profile")}
         >
-          <Ionicons
+          <Icon
             name="person-circle-outline"
             size={29}
             color="#218B4A"

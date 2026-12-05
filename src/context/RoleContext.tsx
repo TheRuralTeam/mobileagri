@@ -11,7 +11,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { User } from "@supabase/supabase-js";
 
 import { supabase } from "../lib/supabase";
-import { normalizeRole, UserRole } from "../constants/roleActions";
+import { resolveUserRole, type UserRole } from "../constants/roleActions";
 
 interface RoleContextValue {
   role: UserRole | null;
@@ -38,18 +38,6 @@ const RoleContext = createContext<RoleContextValue>({
 });
 
 export const GUEST_MODE_STORAGE_KEY = "agrilink_guest_mode";
-
-// Colunas onde o papel pode estar guardado
-const pickRole = (source?: Record<string, any> | null) => {
-  if (!source) return null;
-
-  for (const key of ["user_type", "role", "user_role", "type", "account_type"]) {
-    const value = source[key];
-    if (normalizeRole(value)) return value;
-  }
-
-  return null;
-};
 
 export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<UserRole | null>(null);
@@ -89,7 +77,8 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      let profile: Record<string, any> | null = null;
+      let userProfile: Record<string, unknown> | null = null;
+      let profile: Record<string, unknown> | null = null;
 
       for (const table of ["users", "profiles"] as const) {
         const byId = await supabase
@@ -97,25 +86,26 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
           .select("*")
           .eq("id", user.id)
           .maybeSingle();
-        profile = byId.data;
+        let row = byId.data;
 
-        if (!profile) {
+        if (!resolveUserRole(row)) {
           const byUserId = await supabase
             .from(table)
             .select("*")
             .eq("user_id", user.id)
             .maybeSingle();
-          profile = byUserId.data;
+          if (resolveUserRole(byUserId.data)) row = byUserId.data;
         }
 
-        if (pickRole(profile)) break;
-        profile = null;
+        if (table === "users") userProfile = row;
+        else profile = row;
+
+        if (resolveUserRole(row)) break;
       }
 
       if (req !== requestId.current) return; // resposta antiga
 
-      const raw = pickRole(profile) ?? pickRole(user.user_metadata);
-      setRole(normalizeRole(raw));
+      setRole(resolveUserRole(userProfile, profile, user.user_metadata));
     } catch (error) {
       // Erro passageiro (rede): mantém o papel atual em vez de o apagar
       console.warn("[RoleContext] Falha ao resolver o papel:", error);

@@ -1,4 +1,5 @@
 // src/app/register.tsx
+import TextField from "../components/ui/TextField";
 import { Picker } from '@react-native-picker/picker';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +15,6 @@ import {
   StyleProp,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
   ViewStyle
@@ -504,7 +504,7 @@ export default function Register() {
               <View>
                 <Text style={styles.label}>{t('register.fullName')}</Text>
                 <Field icon="user" focused={focused === 'name'}>
-                  <TextInput
+                  <TextField
                     value={fullName}
                     onChangeText={setFullName}
                     placeholder={t('register.fullName')}
@@ -523,7 +523,7 @@ export default function Register() {
                   </View>
                 </View>
                 <Field icon="card" focused={focused === 'nif'}>
-                  <TextInput
+                  <TextField
                     value={identityDocument}
                     onChangeText={setIdentityDocument}
                     placeholder="000000000AA000"
@@ -545,7 +545,7 @@ export default function Register() {
                 <Animated.View entering={FadeInDown.duration(350)}>
                   <Text style={styles.label}>{t('register.loadCapacity')}</Text>
                   <Field icon="truck" focused={focused === 'load'}>
-                    <TextInput
+                    <TextField
                       value={loadCapacity}
                       onChangeText={setLoadCapacity}
                       placeholder="Ex.: 8000"
@@ -572,7 +572,7 @@ export default function Register() {
               <View>
                 <Text style={styles.label}>{t('register.email')}</Text>
                 <Field icon="mail" focused={focused === 'email'}>
-                  <TextInput
+                  <TextField
                     value={email}
                     onChangeText={setEmail}
                     placeholder="seu@email.com"
@@ -589,7 +589,7 @@ export default function Register() {
               <View>
                 <Text style={styles.label}>{t('register.phone')}</Text>
                 <Field icon="phone" focused={focused === 'phone'}>
-                  <TextInput
+                  <TextField
                     value={phone}
                     onChangeText={setPhone}
                     placeholder="9XX XXX XXX"
@@ -643,7 +643,7 @@ export default function Register() {
               <View>
                 <Text style={styles.label}>{t('register.password')}</Text>
                 <Field icon="lock" focused={focused === 'pass'}>
-                  <TextInput
+                  <TextField
                     value={password}
                     onChangeText={setPassword}
                     placeholder={t('register.passwordMinimum', { length: MIN_PASSWORD })}
@@ -662,7 +662,7 @@ export default function Register() {
               <View>
                 <Text style={styles.label}>{t('register.confirmPassword')}</Text>
                 <Field icon="lock" focused={focused === 'confirm'}>
-                  <TextInput
+                  <TextField
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
                     placeholder={t('register.repeatPassword')}
@@ -707,7 +707,7 @@ export default function Register() {
                 {wasReferred === 'sim' && (
                   <Animated.View entering={FadeInDown.duration(350)} style={{ marginTop: 12 }}>
                     <Field icon="key" focused={focused === 'agent'}>
-                      <TextInput
+                      <TextField
                         placeholder={t('register.agentCodePlaceholder')}
                         placeholderTextColor={COLORS.faint}
                         value={agentCode}

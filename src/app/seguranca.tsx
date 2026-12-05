@@ -1,3 +1,4 @@
+import TextField from "../components/ui/TextField";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -13,7 +14,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   TouchableOpacity,
   UIManager,
   View,
@@ -181,7 +181,7 @@ function PasswordField({
     <View>
       <Text style={styles.fieldLabel}>{label}</Text>
       <View style={[styles.fieldBox, focused && styles.fieldBoxFocused]}>
-        <TextInput
+        <TextField
           value={value}
           onChangeText={onChangeText}
           secureTextEntry={!visible}
