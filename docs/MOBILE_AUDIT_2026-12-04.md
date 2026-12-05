@@ -112,3 +112,23 @@ Run [47334112485](https://github.com/TheRuralTeam/mobileagri/actions/runs/473341
 - Targeted ESLint for the core freight integration
 
 The full-repository lint advisory remains failing at the existing baseline (153 errors / 41 warnings). Dependency audit findings are reported separately; no physical-device/EAS build has been completed.
+
+
+## Release gate recheck — 2026-12-05
+
+Latest combined branch run: [47352627470](https://github.com/TheRuralTeam/mobileagri/actions/runs/47352627470).
+
+The required freight integration job passed TypeScript, Expo SDK dependency compatibility, Android static JS bundle export and targeted ESLint. The separate baseline-health job remains failed but is configured with `continue-on-error: true`, so its failure does not fail the overall workflow.
+
+The full lint output is still `153 errors / 41 warnings` across 16 files, including render-time ref access/mutation, synchronous state updates inside effects, and impure calls during render. This is real existing code-quality debt; it must not be hidden by changing lint rules or weakening the baseline job.
+
+The dependency audit still reports 6 transitive vulnerabilities: 3 moderate and 3 high, with no critical findings. The automated npm suggestions include Expo/Expo Router major-version changes and an Expo 52 suggestion, which are incompatible with a safe in-place SDK 57 patch update. Do not run `npm audit fix --force`; plan and test a dedicated Expo SDK upgrade, including native build validation.
+
+Still not completed:
+- Signed EAS Android/iOS build.
+- Physical-device acceptance, pickup, delivery and receipt tests.
+- Durable offline GPS queue/retry and stale-location behavior.
+- Mobile/web payment contract parity and server integration tests.
+- Full lint remediation and a clean dependency audit.
+
+**Decision remains: mobile branch is reviewable for its scoped freight UI parity, but not certified for production release or merged into `main`.**
