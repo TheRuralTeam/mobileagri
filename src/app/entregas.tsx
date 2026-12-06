@@ -581,7 +581,7 @@ function CargasScreen() {
 
       const uploadImage = async (uri: string, kind: 'delivery-photo' | 'recipient-signature') => {
         const response = await fetch(uri);
-        if (!response.ok) throw new Error('Não foi possível ler uma das imagens capturadas.');
+        if (!response.ok && response.status !== 0) throw new Error('Não foi possível ler uma das imagens capturadas.');
         const contentType = response.headers.get('content-type') || 'image/jpeg';
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
           throw new Error('Utiliza uma imagem JPEG, PNG ou WebP.');
@@ -612,7 +612,6 @@ function CargasScreen() {
       if (error) throw error;
       if (!data) throw new Error('A prova de entrega não foi confirmada.');
       evidenceRecorded = true;
-      const completedLoad = evidenceLoad;
       setEvidenceLoad(null);
       setRecipientName('');
       setDeliveryPhotoUri(null);
@@ -997,7 +996,7 @@ function CargasScreen() {
               onPress={() => void captureEvidenceImage('signature')}
               style={styles.evidenceAction}
             >
-              <Icon name="file-check" size={17} color={COLORS.primary} />
+              <Icon name="file" size={17} color={COLORS.primary} />
               <Text style={styles.evidenceActionText}>
                 {signaturePhotoUri ? 'Assinatura capturada' : 'Fotografar assinatura do destinatário'}
               </Text>
