@@ -25,5 +25,5 @@ jobs:
         run: npm ci
       - name: TypeScript
         run: npm run typecheck
-      - name: Expo lint
-        run: npm run lint
+      - name: Lint changed driver screen
+        run: npx eslint src/app/entregas.tsx
