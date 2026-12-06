@@ -1,16 +1,19 @@
 // app/cargas.tsx
 import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
 import * as TaskManager from 'expo-task-manager';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Alert,
     Linking,
+    Modal,
     RefreshControl,
     ScrollView,
     StatusBar,
     StyleSheet,
     Text,
+    TextInput,
     TouchableOpacity,
     View,
 } from 'react-native';
@@ -152,6 +155,12 @@ function CargasScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [evidenceLoad, setEvidenceLoad] = useState<FreightLoad | null>(null);
+  const [recipientName, setRecipientName] = useState('');
+  const [deliveryPhotoUri, setDeliveryPhotoUri] = useState<string | null>(null);
+  const [signaturePhotoUri, setSignaturePhotoUri] = useState<string | null>(null);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [evidenceBusy, setEvidenceBusy] = useState(false);
   const [tab, setTab] = useState<'disponiveis' | 'minhas'>('disponiveis');
   const activeLoad = loads.find(
     (load) => load.driver_id === userId && load.status === 'in_transit',
@@ -487,19 +496,21 @@ function CargasScreen() {
   const advance = async (load: FreightLoad) => {
     if (!requireAuth('actualizar a carga')) return;
 
+    if (load.status === 'in_transit') {
+      setRecipientName('');
+      setDeliveryPhotoUri(null);
+      setSignaturePhotoUri(null);
+      setEvidenceError(null);
+      setEvidenceLoad(load);
+      return;
+    }
+
     const nextStatus = load.status === 'accepted'
       ? 'at_pickup'
       : load.status === 'at_pickup'
         ? 'in_transit'
         : null;
-
-    if (!nextStatus) {
-      Alert.alert(
-        'Comprovativo de entrega necessário',
-        'A conclusão da entrega exige fotografia e assinatura do recebedor. Esta etapa deve ser registada pelo fluxo de comprovativos AgriLink.',
-      );
-      return;
-    }
+    if (!nextStatus) return;
 
     setBusyId(load.id);
     const { error } = await supabase.rpc('advance_freight_load_status', {
@@ -513,6 +524,109 @@ function CargasScreen() {
       return;
     }
     await fetchLoads(userId);
+  };
+
+  const captureEvidenceImage = async (kind: 'delivery' | 'signature') => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      setEvidenceError('Autoriza a câmara para fotografar os produtos e a assinatura do destinatário.');
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+    });
+    if (result.canceled || !result.assets[0]) return;
+
+    const asset = result.assets[0];
+    if (asset.fileSize && asset.fileSize > 8 * 1024 * 1024) {
+      setEvidenceError('Cada imagem deve ter no máximo 8 MB.');
+      return;
+    }
+    const mimeType = asset.mimeType || 'image/jpeg';
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+      setEvidenceError('Utiliza uma imagem JPEG, PNG ou WebP.');
+      return;
+    }
+
+    setEvidenceError(null);
+    if (kind === 'delivery') setDeliveryPhotoUri(asset.uri);
+    else setSignaturePhotoUri(asset.uri);
+  };
+
+  const submitDeliveryEvidence = async () => {
+    if (!evidenceLoad || !userId || evidenceBusy) return;
+    if (recipientName.trim().length < 2 || recipientName.trim().length > 160) {
+      setEvidenceError('Indica o nome do destinatário (entre 2 e 160 caracteres).');
+      return;
+    }
+    if (!deliveryPhotoUri || !signaturePhotoUri) {
+      setEvidenceError('Fotografa os produtos entregues e a assinatura do destinatário.');
+      return;
+    }
+
+    setEvidenceBusy(true);
+    setEvidenceError(null);
+    const uploadedPaths: string[] = [];
+    let evidenceRecorded = false;
+
+    try {
+      const permission = await Location.getForegroundPermissionsAsync();
+      if (!permission.granted) {
+        const requested = await Location.requestForegroundPermissionsAsync();
+        if (!requested.granted) throw new Error('A localização GPS é obrigatória para comprovar a entrega.');
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+
+      const uploadImage = async (uri: string, kind: 'delivery-photo' | 'recipient-signature') => {
+        const response = await fetch(uri);
+        if (!response.ok) throw new Error('Não foi possível ler uma das imagens capturadas.');
+        const contentType = response.headers.get('content-type') || 'image/jpeg';
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
+          throw new Error('Utiliza uma imagem JPEG, PNG ou WebP.');
+        }
+        const buffer = await response.arrayBuffer();
+        if (buffer.byteLength > 8 * 1024 * 1024) throw new Error('Cada imagem deve ter no máximo 8 MB.');
+        const extension = contentType === 'image/jpeg' ? 'jpg' : contentType.split('/')[1];
+        const path = `${evidenceLoad.id}/${userId}/${Date.now()}-${kind}.${extension}`;
+        const { error } = await supabase.storage
+          .from('freight-delivery-evidence')
+          .upload(path, buffer, { contentType, upsert: false });
+        if (error) throw error;
+        uploadedPaths.push(path);
+        return path;
+      };
+
+      const photoPath = await uploadImage(deliveryPhotoUri, 'delivery-photo');
+      const signaturePath = await uploadImage(signaturePhotoUri, 'recipient-signature');
+      const { data, error } = await supabase.rpc('submit_freight_delivery_evidence', {
+        p_freight_load_id: evidenceLoad.id,
+        p_recipient_name: recipientName.trim(),
+        p_photo_path: photoPath,
+        p_signature_path: signaturePath,
+        p_latitude: position.coords.latitude,
+        p_longitude: position.coords.longitude,
+        p_accuracy_m: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
+      });
+      if (error) throw error;
+      if (!data) throw new Error('A prova de entrega não foi confirmada.');
+      evidenceRecorded = true;
+      const completedLoad = evidenceLoad;
+      setEvidenceLoad(null);
+      setRecipientName('');
+      setDeliveryPhotoUri(null);
+      setSignaturePhotoUri(null);
+      Alert.alert('Entrega comprovada', 'A fotografia, assinatura e localização foram registadas.');
+      await fetchLoads(userId);
+    } catch (error) {
+      if (!evidenceRecorded && uploadedPaths.length) {
+        await supabase.storage.from('freight-delivery-evidence').remove(uploadedPaths);
+      }
+      setEvidenceError(error instanceof Error ? error.message : 'Não foi possível registar a prova de entrega.');
+    } finally {
+      setEvidenceBusy(false);
+    }
   };
 
   const dispatchableStatuses = ['available', 'open', 'agendado'];
@@ -847,6 +961,69 @@ function CargasScreen() {
         subtitle={routeLoad ? `${routeLoad.origin_label} → ${routeLoad.destination_label}` : undefined}
         onClose={() => setRouteLoad(null)}
       />
+      <Modal
+        visible={evidenceLoad != null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { if (!evidenceBusy) setEvidenceLoad(null); }}
+      >
+        <View style={styles.evidenceBackdrop}>
+          <View style={styles.evidenceCard}>
+            <Text style={styles.evidenceEyebrow}>CONFIRMAÇÃO DE ENTREGA</Text>
+            <Text style={styles.evidenceTitle}>Registar prova de entrega</Text>
+            <Text style={styles.evidenceDescription}>
+              Indica quem recebeu, fotografa os produtos e a assinatura no documento de recepção. O GPS será capturado no momento do envio.
+            </Text>
+            <TextInput
+              value={recipientName}
+              onChangeText={setRecipientName}
+              placeholder="Nome completo do destinatário"
+              maxLength={160}
+              editable={!evidenceBusy}
+              style={styles.evidenceInput}
+            />
+            <TouchableOpacity
+              disabled={evidenceBusy}
+              onPress={() => void captureEvidenceImage('delivery')}
+              style={styles.evidenceAction}
+            >
+              <Icon name="camera" size={17} color={COLORS.primary} />
+              <Text style={styles.evidenceActionText}>
+                {deliveryPhotoUri ? 'Fotografia dos produtos capturada' : 'Fotografar produtos entregues'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={evidenceBusy}
+              onPress={() => void captureEvidenceImage('signature')}
+              style={styles.evidenceAction}
+            >
+              <Icon name="file-check" size={17} color={COLORS.primary} />
+              <Text style={styles.evidenceActionText}>
+                {signaturePhotoUri ? 'Assinatura capturada' : 'Fotografar assinatura do destinatário'}
+              </Text>
+            </TouchableOpacity>
+            {evidenceError ? <Text style={styles.evidenceError}>{evidenceError}</Text> : null}
+            <View style={styles.evidenceFooter}>
+              <TouchableOpacity
+                disabled={evidenceBusy}
+                onPress={() => setEvidenceLoad(null)}
+                style={styles.evidenceCancel}
+              >
+                <Text style={styles.evidenceCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={evidenceBusy || !deliveryPhotoUri || !signaturePhotoUri || recipientName.trim().length < 2}
+                onPress={() => void submitDeliveryEvidence()}
+                style={[styles.evidenceSubmit, (evidenceBusy || !deliveryPhotoUri || !signaturePhotoUri || recipientName.trim().length < 2) && styles.actionBtnDisabled]}
+              >
+                <Text style={styles.evidenceSubmitText}>
+                  {evidenceBusy ? 'A guardar prova…' : 'Guardar prova e concluir'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <BottomToolbar />
     </View>
   );
@@ -854,6 +1031,48 @@ function CargasScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
+  evidenceBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 18,
+    backgroundColor: 'rgba(15, 23, 42, 0.62)',
+  },
+  evidenceCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 18,
+    padding: 18,
+    gap: 12,
+  },
+  evidenceEyebrow: { color: COLORS.primary, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  evidenceTitle: { color: COLORS.text, fontSize: 19, fontWeight: '900' },
+  evidenceDescription: { color: COLORS.muted, fontSize: 12, lineHeight: 18 },
+  evidenceInput: {
+    minHeight: 46,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    color: COLORS.text,
+    backgroundColor: COLORS.field,
+  },
+  evidenceAction: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    backgroundColor: COLORS.field,
+  },
+  evidenceActionText: { flex: 1, color: COLORS.text, fontSize: 12, fontWeight: '800' },
+  evidenceError: { color: COLORS.danger, fontSize: 12, lineHeight: 17 },
+  evidenceFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
+  evidenceCancel: { minHeight: 42, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: COLORS.line },
+  evidenceCancelText: { color: COLORS.muted, fontWeight: '800', fontSize: 12 },
+  evidenceSubmit: { minHeight: 42, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 10, backgroundColor: COLORS.primary },
+  evidenceSubmitText: { color: '#FFFFFF', fontWeight: '900', fontSize: 12 },
 
   header: {
     flexDirection: 'row',
