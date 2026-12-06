@@ -798,7 +798,7 @@ function CargasScreen() {
                       </Text>
                       {!tooHeavy && !capacityMissing && <Icon name="arrow-right" size={17} color="#FFFFFF" />}
                     </TouchableOpacity>
-                  ) : load.status === 'accepted' || load.status === 'in_transit' ? (
+                  ) : load.status === 'accepted' || load.status === 'at_pickup' || load.status === 'in_transit' ? (
                     <>
                       <TouchableOpacity
                         disabled={busyId === load.id}
@@ -807,12 +807,18 @@ function CargasScreen() {
                         style={[styles.actionBtn, styles.actionBtnOutline]}
                       >
                         <Icon
-                          name={load.status === 'accepted' ? 'navigation' : 'check-circle'}
+                          name={load.status === 'accepted' ? 'navigation' : load.status === 'at_pickup' ? 'truck' : 'check-circle'}
                           size={17}
                           color={COLORS.primary}
                         />
                         <Text style={[styles.actionText, { color: COLORS.primary }]}>
-                          {busyId === load.id ? 'A atualizar…' : load.status === 'accepted' ? 'Confirmar recolha e iniciar' : 'Confirmar entrega ao comprador'}
+                          {busyId === load.id
+                            ? 'A atualizar…'
+                            : load.status === 'accepted'
+                              ? 'Confirmar chegada à recolha'
+                              : load.status === 'at_pickup'
+                                ? 'Confirmar saída com a carga'
+                                : 'Registar comprovativo de entrega'}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
