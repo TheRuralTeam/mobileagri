@@ -1,16 +1,19 @@
 // app/cargas.tsx
 import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
 import * as TaskManager from 'expo-task-manager';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Alert,
     Linking,
+    Modal,
     RefreshControl,
     ScrollView,
     StatusBar,
     StyleSheet,
     Text,
+    TextInput,
     TouchableOpacity,
     View,
 } from 'react-native';
@@ -53,6 +56,26 @@ const SHADOW_FLAT = {
   elevation: 1,
 };
 
+type DriverVehicle = {
+  id: string;
+  capacity_kg: number;
+  is_active: boolean;
+  verification_status: string;
+  brakes_ok: boolean;
+  tires_ok: boolean;
+  lights_ok: boolean;
+  body_condition: string;
+  maintenance_valid_until: string | null;
+  inspection_valid_until: string | null;
+  insurance_valid_until: string | null;
+};
+
+type DriverLicense = {
+  verification_status: string;
+  issued_at: string;
+  expires_at: string;
+};
+
 interface FreightLoad {
   id: string;
   product_name: string;
@@ -74,8 +97,11 @@ interface FreightLoad {
 }
 
 const STATUS_LABEL: Record<string, string> = {
+  available: 'Disponível',
   open: 'Disponível',
+  agendado: 'Disponível',
   accepted: 'Aceite',
+  at_pickup: 'No ponto de recolha',
   in_transit: 'Em trânsito',
   delivered: 'Entregue',
   cancelled: 'Cancelada',
@@ -116,6 +142,8 @@ function CargasScreen() {
   const insets = useSafeAreaInsets();
   const [userId, setUserId] = useState<string | null>(null);
   const [capacity, setCapacity] = useState<number | null>(null);
+  const [driverVehicles, setDriverVehicles] = useState<DriverVehicle[]>([]);
+  const [driverLicense, setDriverLicense] = useState<DriverLicense | null>(null);
   const [loads, setLoads] = useState<FreightLoad[]>([]);
   const [driverLocation, setDriverLocation] = useState<MapViewerCoords | null>(null);
   const [routeLoad, setRouteLoad] = useState<FreightLoad | null>(null);
@@ -127,6 +155,12 @@ function CargasScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [evidenceLoad, setEvidenceLoad] = useState<FreightLoad | null>(null);
+  const [recipientName, setRecipientName] = useState('');
+  const [deliveryPhotoUri, setDeliveryPhotoUri] = useState<string | null>(null);
+  const [signaturePhotoUri, setSignaturePhotoUri] = useState<string | null>(null);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [evidenceBusy, setEvidenceBusy] = useState(false);
   const [tab, setTab] = useState<'disponiveis' | 'minhas'>('disponiveis');
   const activeLoad = loads.find(
     (load) => load.driver_id === userId && load.status === 'in_transit',
@@ -148,20 +182,37 @@ function CargasScreen() {
     return false;
   };
 
-  const fetchLoads = useCallback(async () => {
+  const fetchLoads = useCallback(async (driverId?: string | null) => {
     try {
-      const { data, error } = await supabase
-        .from('freight_loads')
-        .select('*')
-        .order('pickup_date', { ascending: true, nullsFirst: false })
-        .limit(80);
-      if (error) throw error;
-      setLoads((data || []) as FreightLoad[]);
+      const scopedDriverId = driverId ?? userId;
+      const allLoads: FreightLoad[] = [];
+      const pageSize = 500;
+
+      for (let offset = 0; ; offset += pageSize) {
+        let request = supabase.from('freight_loads').select('*');
+        if (scopedDriverId) {
+          request = request.or(
+            `and(status.in.(available,open,agendado),driver_id.is.null),driver_id.eq.${scopedDriverId},created_by.eq.${scopedDriverId}`
+          );
+        }
+
+        const { data, error } = await request
+          .order('pickup_date', { ascending: true, nullsFirst: false })
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (error) throw error;
+
+        const page = (data || []) as FreightLoad[];
+        allLoads.push(...page);
+        if (page.length < pageSize) break;
+      }
+      setLoads(allLoads);
     } catch (e) {
       console.warn(e);
       Alert.alert('Erro', 'Não foi possível carregar as cargas.');
     }
-  }, []);
+  }, [userId]);
 
   const publishDriverLocation = useCallback(async (coords: MapViewerCoords) => {
     if (!userId || !activeTrackingLoadIds.length) return;
@@ -189,17 +240,33 @@ function CargasScreen() {
     setUserId(user?.id ?? null);
 
     if (user?.id) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('load_capacity_kg')
-        .eq('id', user.id)
-        .maybeSingle();
-      const rawCapacity = profile?.load_capacity_kg ?? user.user_metadata?.load_capacity_kg;
-      const parsedCapacity = Number(rawCapacity);
-      setCapacity(Number.isFinite(parsedCapacity) && parsedCapacity > 0 ? parsedCapacity : null);
+      const [licenseResult, vehiclesResult] = await Promise.all([
+        supabase
+          .from('driver_licenses')
+          .select('verification_status, issued_at, expires_at')
+          .eq('driver_id', user.id)
+          .maybeSingle(),
+        supabase
+          .from('driver_vehicles')
+          .select('id, capacity_kg, is_active, verification_status, brakes_ok, tires_ok, lights_ok, body_condition, maintenance_valid_until, inspection_valid_until, insurance_valid_until')
+          .eq('driver_id', user.id)
+          .eq('is_active', true),
+      ]);
+
+      if (licenseResult.error) console.warn('Não foi possível carregar a carta do motorista:', licenseResult.error);
+      if (vehiclesResult.error) console.warn('Não foi possível carregar os veículos registados:', vehiclesResult.error);
+
+      const vehicles = (vehiclesResult.data || []) as DriverVehicle[];
+      setDriverLicense((licenseResult.data || null) as DriverLicense | null);
+      setDriverVehicles(vehicles);
+      const validCapacities = vehicles
+        .filter((vehicle) => vehicle.verification_status !== 'rejected')
+        .map((vehicle) => Number(vehicle.capacity_kg))
+        .filter((value) => Number.isFinite(value) && value > 0);
+      setCapacity(validCapacities.length ? Math.max(...validCapacities) : null);
     }
 
-    await fetchLoads();
+    await fetchLoads(user?.id ?? null);
     setLoading(false);
   }, [fetchLoads]);
 
@@ -358,50 +425,214 @@ function CargasScreen() {
 
   const accept = async (load: FreightLoad) => {
     if (!requireAuth('aceitar uma carga')) return;
-    if (capacity == null) {
-      Alert.alert('Capacidade em falta', 'O perfil não tem uma capacidade de carga válida. Atualiza os dados do motorista antes de aceitar fretes.');
-      return;
-    }
-    if (load.weight_kg > capacity) {
-      Alert.alert('Capacidade insuficiente', `Esta carga excede a sua capacidade (${capacity} kg).`);
-      return;
-    }
 
-    setBusyId(load.id);
-    const { data, error } = await supabase.rpc('accept_freight_load', {
-      p_freight_load_id: load.id,
-    });
-    setBusyId(null);
-
-    if (error || !data) {
+    const today = new Date().toISOString().slice(0, 10);
+    const licenseValid = driverLicense
+      && driverLicense.verification_status !== 'rejected'
+      && driverLicense.issued_at <= today
+      && driverLicense.expires_at >= today;
+    if (!licenseValid) {
       Alert.alert(
-        'Não foi possível aceitar a carga',
-        error?.message || 'A carga pode já ter sido aceite. Atualize a lista e tente outra.',
+        'Carta de condução necessária',
+        'Regista uma carta válida no perfil AgriLink antes de aceitar cargas.',
       );
       return;
     }
-    Alert.alert('Carga aceite', 'Boa viagem!');
-    fetchLoads();
+
+    const vehicle = driverVehicles
+      .filter((item) =>
+        item.is_active
+        && item.verification_status !== 'rejected'
+        && Number(item.capacity_kg) >= load.weight_kg
+        && item.brakes_ok
+        && item.tires_ok
+        && item.lights_ok
+        && item.body_condition !== 'needs_attention'
+        && !!item.maintenance_valid_until && item.maintenance_valid_until >= today
+        && !!item.inspection_valid_until && item.inspection_valid_until >= today
+        && !!item.insurance_valid_until && item.insurance_valid_until >= today
+      )
+      .sort((a, b) => Number(a.capacity_kg) - Number(b.capacity_kg))[0];
+
+    if (!vehicle) {
+      Alert.alert(
+        'Veículo elegível não encontrado',
+        'Regista um veículo ativo com capacidade suficiente, manutenção, inspeção e seguro válidos no perfil AgriLink.',
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Confirmar compromisso',
+      'Ao aceitar, confirmas disponibilidade para cumprir a recolha e a entrega desta carga com o veículo selecionado.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Confirmar e aceitar',
+          onPress: async () => {
+            setBusyId(load.id);
+            const { data, error } = await supabase.rpc('accept_freight_load', {
+              p_freight_load_id: load.id,
+              p_vehicle_id: vehicle.id,
+              p_driver_commitment_confirmed: true,
+            });
+            setBusyId(null);
+
+            if (error || !data) {
+              Alert.alert(
+                'Não foi possível aceitar a carga',
+                error?.message || 'A carga pode já ter sido aceite. Atualiza a lista e tenta outra.',
+              );
+              return;
+            }
+            Alert.alert('Carga aceite', 'Boa viagem!');
+            await fetchLoads(userId);
+          },
+        },
+      ],
+    );
   };
 
   const advance = async (load: FreightLoad) => {
     if (!requireAuth('actualizar a carga')) return;
 
+    if (load.status === 'in_transit') {
+      setRecipientName('');
+      setDeliveryPhotoUri(null);
+      setSignaturePhotoUri(null);
+      setEvidenceError(null);
+      setEvidenceLoad(load);
+      return;
+    }
+
+    const nextStatus = load.status === 'accepted'
+      ? 'at_pickup'
+      : load.status === 'at_pickup'
+        ? 'in_transit'
+        : null;
+    if (!nextStatus) return;
+
     setBusyId(load.id);
-    const { error } = await supabase.rpc('advance_freight_load', {
+    const { error } = await supabase.rpc('advance_freight_load_status', {
       p_freight_load_id: load.id,
+      p_status: nextStatus,
     });
     setBusyId(null);
 
     if (error) {
-      Alert.alert('Erro', 'Não foi possível actualizar.');
+      Alert.alert('Erro', error.message || 'Não foi possível actualizar a carga.');
       return;
     }
-    fetchLoads();
+    await fetchLoads(userId);
   };
 
+  const captureEvidenceImage = async (kind: 'delivery' | 'signature') => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      setEvidenceError('Autoriza a câmara para fotografar os produtos e a assinatura do destinatário.');
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+    });
+    if (result.canceled || !result.assets[0]) return;
+
+    const asset = result.assets[0];
+    if (asset.fileSize && asset.fileSize > 8 * 1024 * 1024) {
+      setEvidenceError('Cada imagem deve ter no máximo 8 MB.');
+      return;
+    }
+    const mimeType = asset.mimeType || 'image/jpeg';
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+      setEvidenceError('Utiliza uma imagem JPEG, PNG ou WebP.');
+      return;
+    }
+
+    setEvidenceError(null);
+    if (kind === 'delivery') setDeliveryPhotoUri(asset.uri);
+    else setSignaturePhotoUri(asset.uri);
+  };
+
+  const submitDeliveryEvidence = async () => {
+    if (!evidenceLoad || !userId || evidenceBusy) return;
+    if (recipientName.trim().length < 2 || recipientName.trim().length > 160) {
+      setEvidenceError('Indica o nome do destinatário (entre 2 e 160 caracteres).');
+      return;
+    }
+    if (!deliveryPhotoUri || !signaturePhotoUri) {
+      setEvidenceError('Fotografa os produtos entregues e a assinatura do destinatário.');
+      return;
+    }
+
+    setEvidenceBusy(true);
+    setEvidenceError(null);
+    const uploadedPaths: string[] = [];
+    let evidenceRecorded = false;
+
+    try {
+      const permission = await Location.getForegroundPermissionsAsync();
+      if (!permission.granted) {
+        const requested = await Location.requestForegroundPermissionsAsync();
+        if (!requested.granted) throw new Error('A localização GPS é obrigatória para comprovar a entrega.');
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+
+      const uploadImage = async (uri: string, kind: 'delivery-photo' | 'recipient-signature') => {
+        const response = await fetch(uri);
+        if (!response.ok && response.status !== 0) throw new Error('Não foi possível ler uma das imagens capturadas.');
+        const contentType = response.headers.get('content-type') || 'image/jpeg';
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
+          throw new Error('Utiliza uma imagem JPEG, PNG ou WebP.');
+        }
+        const buffer = await response.arrayBuffer();
+        if (buffer.byteLength > 8 * 1024 * 1024) throw new Error('Cada imagem deve ter no máximo 8 MB.');
+        const extension = contentType === 'image/jpeg' ? 'jpg' : contentType.split('/')[1];
+        const path = `${evidenceLoad.id}/${userId}/${Date.now()}-${kind}.${extension}`;
+        const { error } = await supabase.storage
+          .from('freight-delivery-evidence')
+          .upload(path, buffer, { contentType, upsert: false });
+        if (error) throw error;
+        uploadedPaths.push(path);
+        return path;
+      };
+
+      const photoPath = await uploadImage(deliveryPhotoUri, 'delivery-photo');
+      const signaturePath = await uploadImage(signaturePhotoUri, 'recipient-signature');
+      const { data, error } = await supabase.rpc('submit_freight_delivery_evidence', {
+        p_freight_load_id: evidenceLoad.id,
+        p_recipient_name: recipientName.trim(),
+        p_photo_path: photoPath,
+        p_signature_path: signaturePath,
+        p_latitude: position.coords.latitude,
+        p_longitude: position.coords.longitude,
+        p_accuracy_m: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
+      });
+      if (error) throw error;
+      if (!data) throw new Error('A prova de entrega não foi confirmada.');
+      evidenceRecorded = true;
+      setEvidenceLoad(null);
+      setRecipientName('');
+      setDeliveryPhotoUri(null);
+      setSignaturePhotoUri(null);
+      Alert.alert('Entrega comprovada', 'A fotografia, assinatura e localização foram registadas.');
+      await fetchLoads(userId);
+    } catch (error) {
+      if (!evidenceRecorded && uploadedPaths.length) {
+        await supabase.storage.from('freight-delivery-evidence').remove(uploadedPaths);
+      }
+      setEvidenceError(error instanceof Error ? error.message : 'Não foi possível registar a prova de entrega.');
+    } finally {
+      setEvidenceBusy(false);
+    }
+  };
+
+  const dispatchableStatuses = ['available', 'open', 'agendado'];
   const visible = loads.filter((l) =>
-    tab === 'minhas' ? l.driver_id === userId : l.status === 'open' && !l.driver_id
+    tab === 'minhas'
+      ? l.driver_id === userId
+      : dispatchableStatuses.includes(l.status) && !l.driver_id
   );
   const visibleLoads = driverLocation
     ? [...visible].sort((a, b) => {
@@ -414,7 +645,7 @@ function CargasScreen() {
     : visible;
 
   const openCount = loads.filter(
-    (l) => l.status === 'open' && !l.driver_id && capacity != null && l.weight_kg <= capacity,
+    (l) => dispatchableStatuses.includes(l.status) && !l.driver_id && capacity != null && l.weight_kg <= capacity,
   ).length;
   const mineCount = loads.filter((l) => l.driver_id && l.driver_id === userId).length;
 
@@ -680,7 +911,7 @@ function CargasScreen() {
                       </Text>
                       {!tooHeavy && !capacityMissing && <Icon name="arrow-right" size={17} color="#FFFFFF" />}
                     </TouchableOpacity>
-                  ) : load.status === 'accepted' || load.status === 'in_transit' ? (
+                  ) : load.status === 'accepted' || load.status === 'at_pickup' || load.status === 'in_transit' ? (
                     <>
                       <TouchableOpacity
                         disabled={busyId === load.id}
@@ -689,12 +920,18 @@ function CargasScreen() {
                         style={[styles.actionBtn, styles.actionBtnOutline]}
                       >
                         <Icon
-                          name={load.status === 'accepted' ? 'navigation' : 'check-circle'}
+                          name={load.status === 'accepted' ? 'navigation' : load.status === 'at_pickup' ? 'truck' : 'check-circle'}
                           size={17}
                           color={COLORS.primary}
                         />
                         <Text style={[styles.actionText, { color: COLORS.primary }]}>
-                          {busyId === load.id ? 'A atualizar…' : load.status === 'accepted' ? 'Confirmar recolha e iniciar' : 'Confirmar entrega ao comprador'}
+                          {busyId === load.id
+                            ? 'A atualizar…'
+                            : load.status === 'accepted'
+                              ? 'Confirmar chegada à recolha'
+                              : load.status === 'at_pickup'
+                                ? 'Confirmar saída com a carga'
+                                : 'Registar comprovativo de entrega'}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -723,6 +960,69 @@ function CargasScreen() {
         subtitle={routeLoad ? `${routeLoad.origin_label} → ${routeLoad.destination_label}` : undefined}
         onClose={() => setRouteLoad(null)}
       />
+      <Modal
+        visible={evidenceLoad != null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { if (!evidenceBusy) setEvidenceLoad(null); }}
+      >
+        <View style={styles.evidenceBackdrop}>
+          <View style={styles.evidenceCard}>
+            <Text style={styles.evidenceEyebrow}>CONFIRMAÇÃO DE ENTREGA</Text>
+            <Text style={styles.evidenceTitle}>Registar prova de entrega</Text>
+            <Text style={styles.evidenceDescription}>
+              Indica quem recebeu, fotografa os produtos e a assinatura no documento de recepção. O GPS será capturado no momento do envio.
+            </Text>
+            <TextInput
+              value={recipientName}
+              onChangeText={setRecipientName}
+              placeholder="Nome completo do destinatário"
+              maxLength={160}
+              editable={!evidenceBusy}
+              style={styles.evidenceInput}
+            />
+            <TouchableOpacity
+              disabled={evidenceBusy}
+              onPress={() => void captureEvidenceImage('delivery')}
+              style={styles.evidenceAction}
+            >
+              <Icon name="camera" size={17} color={COLORS.primary} />
+              <Text style={styles.evidenceActionText}>
+                {deliveryPhotoUri ? 'Fotografia dos produtos capturada' : 'Fotografar produtos entregues'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={evidenceBusy}
+              onPress={() => void captureEvidenceImage('signature')}
+              style={styles.evidenceAction}
+            >
+              <Icon name="file" size={17} color={COLORS.primary} />
+              <Text style={styles.evidenceActionText}>
+                {signaturePhotoUri ? 'Assinatura capturada' : 'Fotografar assinatura do destinatário'}
+              </Text>
+            </TouchableOpacity>
+            {evidenceError ? <Text style={styles.evidenceError}>{evidenceError}</Text> : null}
+            <View style={styles.evidenceFooter}>
+              <TouchableOpacity
+                disabled={evidenceBusy}
+                onPress={() => setEvidenceLoad(null)}
+                style={styles.evidenceCancel}
+              >
+                <Text style={styles.evidenceCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={evidenceBusy || !deliveryPhotoUri || !signaturePhotoUri || recipientName.trim().length < 2}
+                onPress={() => void submitDeliveryEvidence()}
+                style={[styles.evidenceSubmit, (evidenceBusy || !deliveryPhotoUri || !signaturePhotoUri || recipientName.trim().length < 2) && styles.actionBtnDisabled]}
+              >
+                <Text style={styles.evidenceSubmitText}>
+                  {evidenceBusy ? 'A guardar prova…' : 'Guardar prova e concluir'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <BottomToolbar />
     </View>
   );
@@ -730,6 +1030,48 @@ function CargasScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
+  evidenceBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 18,
+    backgroundColor: 'rgba(15, 23, 42, 0.62)',
+  },
+  evidenceCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 18,
+    padding: 18,
+    gap: 12,
+  },
+  evidenceEyebrow: { color: COLORS.primary, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  evidenceTitle: { color: COLORS.text, fontSize: 19, fontWeight: '900' },
+  evidenceDescription: { color: COLORS.muted, fontSize: 12, lineHeight: 18 },
+  evidenceInput: {
+    minHeight: 46,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    color: COLORS.text,
+    backgroundColor: COLORS.field,
+  },
+  evidenceAction: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    backgroundColor: COLORS.field,
+  },
+  evidenceActionText: { flex: 1, color: COLORS.text, fontSize: 12, fontWeight: '800' },
+  evidenceError: { color: COLORS.danger, fontSize: 12, lineHeight: 17 },
+  evidenceFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
+  evidenceCancel: { minHeight: 42, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: COLORS.line },
+  evidenceCancelText: { color: COLORS.muted, fontWeight: '800', fontSize: 12 },
+  evidenceSubmit: { minHeight: 42, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 10, backgroundColor: COLORS.primary },
+  evidenceSubmitText: { color: '#FFFFFF', fontWeight: '900', fontSize: 12 },
 
   header: {
     flexDirection: 'row',
