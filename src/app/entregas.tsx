@@ -53,6 +53,26 @@ const SHADOW_FLAT = {
   elevation: 1,
 };
 
+type DriverVehicle = {
+  id: string;
+  capacity_kg: number;
+  is_active: boolean;
+  verification_status: string;
+  brakes_ok: boolean;
+  tires_ok: boolean;
+  lights_ok: boolean;
+  body_condition: string;
+  maintenance_valid_until: string | null;
+  inspection_valid_until: string | null;
+  insurance_valid_until: string | null;
+};
+
+type DriverLicense = {
+  verification_status: string;
+  issued_at: string;
+  expires_at: string;
+};
+
 interface FreightLoad {
   id: string;
   product_name: string;
@@ -74,8 +94,11 @@ interface FreightLoad {
 }
 
 const STATUS_LABEL: Record<string, string> = {
+  available: 'Disponível',
   open: 'Disponível',
+  agendado: 'Disponível',
   accepted: 'Aceite',
+  at_pickup: 'No ponto de recolha',
   in_transit: 'Em trânsito',
   delivered: 'Entregue',
   cancelled: 'Cancelada',
@@ -116,6 +139,8 @@ function CargasScreen() {
   const insets = useSafeAreaInsets();
   const [userId, setUserId] = useState<string | null>(null);
   const [capacity, setCapacity] = useState<number | null>(null);
+  const [driverVehicles, setDriverVehicles] = useState<DriverVehicle[]>([]);
+  const [driverLicense, setDriverLicense] = useState<DriverLicense | null>(null);
   const [loads, setLoads] = useState<FreightLoad[]>([]);
   const [driverLocation, setDriverLocation] = useState<MapViewerCoords | null>(null);
   const [routeLoad, setRouteLoad] = useState<FreightLoad | null>(null);
@@ -148,20 +173,37 @@ function CargasScreen() {
     return false;
   };
 
-  const fetchLoads = useCallback(async () => {
+  const fetchLoads = useCallback(async (driverId?: string | null) => {
     try {
-      const { data, error } = await supabase
-        .from('freight_loads')
-        .select('*')
-        .order('pickup_date', { ascending: true, nullsFirst: false })
-        .limit(80);
-      if (error) throw error;
-      setLoads((data || []) as FreightLoad[]);
+      const scopedDriverId = driverId ?? userId;
+      const allLoads: FreightLoad[] = [];
+      const pageSize = 500;
+
+      for (let offset = 0; ; offset += pageSize) {
+        let request = supabase.from('freight_loads').select('*');
+        if (scopedDriverId) {
+          request = request.or(
+            `and(status.in.(available,open,agendado),driver_id.is.null),driver_id.eq.${scopedDriverId},created_by.eq.${scopedDriverId}`
+          );
+        }
+
+        const { data, error } = await request
+          .order('pickup_date', { ascending: true, nullsFirst: false })
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (error) throw error;
+
+        const page = (data || []) as FreightLoad[];
+        allLoads.push(...page);
+        if (page.length < pageSize) break;
+      }
+      setLoads(allLoads);
     } catch (e) {
       console.warn(e);
       Alert.alert('Erro', 'Não foi possível carregar as cargas.');
     }
-  }, []);
+  }, [userId]);
 
   const publishDriverLocation = useCallback(async (coords: MapViewerCoords) => {
     if (!userId || !activeTrackingLoadIds.length) return;
@@ -189,17 +231,33 @@ function CargasScreen() {
     setUserId(user?.id ?? null);
 
     if (user?.id) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('load_capacity_kg')
-        .eq('id', user.id)
-        .maybeSingle();
-      const rawCapacity = profile?.load_capacity_kg ?? user.user_metadata?.load_capacity_kg;
-      const parsedCapacity = Number(rawCapacity);
-      setCapacity(Number.isFinite(parsedCapacity) && parsedCapacity > 0 ? parsedCapacity : null);
+      const [licenseResult, vehiclesResult] = await Promise.all([
+        supabase
+          .from('driver_licenses')
+          .select('verification_status, issued_at, expires_at')
+          .eq('driver_id', user.id)
+          .maybeSingle(),
+        supabase
+          .from('driver_vehicles')
+          .select('id, capacity_kg, is_active, verification_status, brakes_ok, tires_ok, lights_ok, body_condition, maintenance_valid_until, inspection_valid_until, insurance_valid_until')
+          .eq('driver_id', user.id)
+          .eq('is_active', true),
+      ]);
+
+      if (licenseResult.error) console.warn('Não foi possível carregar a carta do motorista:', licenseResult.error);
+      if (vehiclesResult.error) console.warn('Não foi possível carregar os veículos registados:', vehiclesResult.error);
+
+      const vehicles = (vehiclesResult.data || []) as DriverVehicle[];
+      setDriverLicense((licenseResult.data || null) as DriverLicense | null);
+      setDriverVehicles(vehicles);
+      const validCapacities = vehicles
+        .filter((vehicle) => vehicle.verification_status !== 'rejected')
+        .map((vehicle) => Number(vehicle.capacity_kg))
+        .filter((value) => Number.isFinite(value) && value > 0);
+      setCapacity(validCapacities.length ? Math.max(...validCapacities) : null);
     }
 
-    await fetchLoads();
+    await fetchLoads(user?.id ?? null);
     setLoading(false);
   }, [fetchLoads]);
 
@@ -358,50 +416,110 @@ function CargasScreen() {
 
   const accept = async (load: FreightLoad) => {
     if (!requireAuth('aceitar uma carga')) return;
-    if (capacity == null) {
-      Alert.alert('Capacidade em falta', 'O perfil não tem uma capacidade de carga válida. Atualiza os dados do motorista antes de aceitar fretes.');
-      return;
-    }
-    if (load.weight_kg > capacity) {
-      Alert.alert('Capacidade insuficiente', `Esta carga excede a sua capacidade (${capacity} kg).`);
-      return;
-    }
 
-    setBusyId(load.id);
-    const { data, error } = await supabase.rpc('accept_freight_load', {
-      p_freight_load_id: load.id,
-    });
-    setBusyId(null);
-
-    if (error || !data) {
+    const today = new Date().toISOString().slice(0, 10);
+    const licenseValid = driverLicense
+      && driverLicense.verification_status !== 'rejected'
+      && driverLicense.issued_at <= today
+      && driverLicense.expires_at >= today;
+    if (!licenseValid) {
       Alert.alert(
-        'Não foi possível aceitar a carga',
-        error?.message || 'A carga pode já ter sido aceite. Atualize a lista e tente outra.',
+        'Carta de condução necessária',
+        'Regista uma carta válida no perfil AgriLink antes de aceitar cargas.',
       );
       return;
     }
-    Alert.alert('Carga aceite', 'Boa viagem!');
-    fetchLoads();
+
+    const vehicle = driverVehicles
+      .filter((item) =>
+        item.is_active
+        && item.verification_status !== 'rejected'
+        && Number(item.capacity_kg) >= load.weight_kg
+        && item.brakes_ok
+        && item.tires_ok
+        && item.lights_ok
+        && item.body_condition !== 'needs_attention'
+        && !!item.maintenance_valid_until && item.maintenance_valid_until >= today
+        && !!item.inspection_valid_until && item.inspection_valid_until >= today
+        && !!item.insurance_valid_until && item.insurance_valid_until >= today
+      )
+      .sort((a, b) => Number(a.capacity_kg) - Number(b.capacity_kg))[0];
+
+    if (!vehicle) {
+      Alert.alert(
+        'Veículo elegível não encontrado',
+        'Regista um veículo ativo com capacidade suficiente, manutenção, inspeção e seguro válidos no perfil AgriLink.',
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Confirmar compromisso',
+      'Ao aceitar, confirmas disponibilidade para cumprir a recolha e a entrega desta carga com o veículo selecionado.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Confirmar e aceitar',
+          onPress: async () => {
+            setBusyId(load.id);
+            const { data, error } = await supabase.rpc('accept_freight_load', {
+              p_freight_load_id: load.id,
+              p_vehicle_id: vehicle.id,
+              p_driver_commitment_confirmed: true,
+            });
+            setBusyId(null);
+
+            if (error || !data) {
+              Alert.alert(
+                'Não foi possível aceitar a carga',
+                error?.message || 'A carga pode já ter sido aceite. Atualiza a lista e tenta outra.',
+              );
+              return;
+            }
+            Alert.alert('Carga aceite', 'Boa viagem!');
+            await fetchLoads(userId);
+          },
+        },
+      ],
+    );
   };
 
   const advance = async (load: FreightLoad) => {
     if (!requireAuth('actualizar a carga')) return;
 
+    const nextStatus = load.status === 'accepted'
+      ? 'at_pickup'
+      : load.status === 'at_pickup'
+        ? 'in_transit'
+        : null;
+
+    if (!nextStatus) {
+      Alert.alert(
+        'Comprovativo de entrega necessário',
+        'A conclusão da entrega exige fotografia e assinatura do recebedor. Esta etapa deve ser registada pelo fluxo de comprovativos AgriLink.',
+      );
+      return;
+    }
+
     setBusyId(load.id);
-    const { error } = await supabase.rpc('advance_freight_load', {
+    const { error } = await supabase.rpc('advance_freight_load_status', {
       p_freight_load_id: load.id,
+      p_status: nextStatus,
     });
     setBusyId(null);
 
     if (error) {
-      Alert.alert('Erro', 'Não foi possível actualizar.');
+      Alert.alert('Erro', error.message || 'Não foi possível actualizar a carga.');
       return;
     }
-    fetchLoads();
+    await fetchLoads(userId);
   };
 
+  const dispatchableStatuses = ['available', 'open', 'agendado'];
   const visible = loads.filter((l) =>
-    tab === 'minhas' ? l.driver_id === userId : l.status === 'open' && !l.driver_id
+    tab === 'minhas'
+      ? l.driver_id === userId
+      : dispatchableStatuses.includes(l.status) && !l.driver_id
   );
   const visibleLoads = driverLocation
     ? [...visible].sort((a, b) => {
@@ -414,7 +532,7 @@ function CargasScreen() {
     : visible;
 
   const openCount = loads.filter(
-    (l) => l.status === 'open' && !l.driver_id && capacity != null && l.weight_kg <= capacity,
+    (l) => dispatchableStatuses.includes(l.status) && !l.driver_id && capacity != null && l.weight_kg <= capacity,
   ).length;
   const mineCount = loads.filter((l) => l.driver_id && l.driver_id === userId).length;
 
