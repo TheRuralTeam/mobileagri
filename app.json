@@ -2,7 +2,7 @@
   "expo": {
     "name": "Agrilink",
     "slug": "agrilink",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/images/Agrilink_AppIcon.png",
     "scheme": "agrilink",
