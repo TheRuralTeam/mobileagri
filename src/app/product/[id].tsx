@@ -5,12 +5,12 @@ import {
   Image,
   Linking,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '../../components/Icon';
 import ProcessingScreen from '../../components/ProcessingScreen';
@@ -107,7 +107,7 @@ export default function ProductDetailsScreen() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+      <StatusBar style="dark" />
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 28 }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Voltar">
           <Icon name="chevron-left" size={21} color={COLORS.text} />

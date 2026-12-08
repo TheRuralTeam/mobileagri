@@ -23,6 +23,8 @@ npm start
 
 O APK de distribuição interna é compilado na nuvem pelo EAS Build; não é necessário ter Android Studio instalado localmente.
 
+A versão apresentada pela app é `expo.version` em `app.json`. O EAS incrementa separadamente o código interno Android, guardado remotamente porque `appVersionSource` está definido como `remote`.
+
 1. Entre na conta Expo vinculada ao projeto:
 
    ```bash
@@ -47,7 +49,9 @@ O APK de distribuição interna é compilado na nuvem pelo EAS Build; não é ne
 
 ## Configuração de rede
 
-O app usa o Supabase para autenticação e dados. Defina `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY` no `.env` para builds locais e no ambiente EAS `preview`/`production` para builds na nuvem. Sem esses valores, os recursos ligados ao Supabase não conseguirão conectar.
+O app usa o Supabase para autenticação e dados. Defina `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY` no `.env` para desenvolvimento local.
+
+Para o APK feito pelo EAS, configure as mesmas variáveis no painel do projeto Expo, em **Environment variables**, para o ambiente `preview` (e também `production` antes de publicar). O EAS não usa o `.env` local na compilação remota. Como ambas as variáveis começam por `EXPO_PUBLIC_`, os valores ficam incluídos no aplicativo; não coloque chaves secretas de servidor nelas. Sem a URL e a chave anónima do Supabase, a app não consegue autenticar nem carregar os dados depois de instalada.
 
 ## Pontos Verdes
 

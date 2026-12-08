@@ -16,13 +16,13 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
   Dimensions,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 
 import { WebView } from "react-native-webview";
 import * as Location from "expo-location";
@@ -406,7 +406,7 @@ export default function MapaScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ lat?: string; lng?: string; productId?: string }>();
   const insets = useSafeAreaInsets();
-  const webRef = useRef<WebView>(null);
+  const webRef = useRef<WebView<{}>>(null);
   const initialTarget = useMemo(() => {
     const lat = Number(params.lat);
     const lng = Number(params.lng);
@@ -1014,9 +1014,9 @@ export default function MapaScreen() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+      <StatusBar style="dark" />
 
-      <WebView
+      <WebView<{}>
         key={webKey}
         ref={webRef}
         source={{ html: MAP_HTML, baseUrl: "https://agrilink.ao" }}

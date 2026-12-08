@@ -15,12 +15,12 @@ import {
   RefreshControl,
   ScrollView,
   Share,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Icon, { IconName } from "../components/Icon";
@@ -942,7 +942,7 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+      <StatusBar style="dark" />
 
       {/* BARRA SUPERIOR */}
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>

@@ -2,27 +2,26 @@
   "expo": {
     "name": "Agrilink",
     "slug": "agrilink",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
-    "icon": "./assets/images/Agrilink_AppIcon.png",
+    "icon": "./assets/images/agrilink-app-icon.png",
     "scheme": "agrilink",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/images/Agrilink_AppIcon.png"
+      "icon": "./assets/images/agrilink-app-icon.png"
     },
     "android": {
-      "versionCode": 3,
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "monochromeImage": "./assets/images/Agrilink_SDL.png"
+        "backgroundColor": "#218B4A",
+        "foregroundImage": "./assets/images/agrilink-leaf-foreground.png",
+        "monochromeImage": "./assets/images/agrilink-leaf-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.lucamba.agrilink"
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/Agrilink_AppIcon.png"
+      "favicon": "./assets/images/agrilink-app-icon.png"
     },
     "plugins": [
       "expo-router",

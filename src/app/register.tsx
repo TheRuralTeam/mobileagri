@@ -11,7 +11,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleProp,
   StyleSheet,
   Text,
@@ -19,6 +18,7 @@ import {
   View,
   ViewStyle
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import Animated, {
   Easing,
   FadeIn,
@@ -378,7 +378,7 @@ export default function Register() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+      <StatusBar style="dark" />
 
       <ScrollView
         style={{ flex: 1 }}

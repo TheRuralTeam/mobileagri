@@ -9,11 +9,11 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -546,7 +546,7 @@ export default function PublicProfileScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.canvas} />
+      <StatusBar style="dark" />
 
       <View style={styles.headerBar}>
         <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={styles.backButton}>

@@ -3,11 +3,11 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Icon, { type IconName } from "../components/Icon";
 import ProcessingScreen from "../components/ProcessingScreen";
@@ -524,7 +524,7 @@ export default function HistoryPurchasesPaymentsScreen() {
   if (!role || !roleInfo) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
-        <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+        <StatusBar style="dark" />
         <View style={styles.header}>
           <Pressable onPress={goBack} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Voltar">
             <Icon name="arrow-back" size={20} color={COLORS.text} />
@@ -544,7 +544,7 @@ export default function HistoryPurchasesPaymentsScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+      <StatusBar style="dark" />
 
       <View style={styles.header}>
         <Pressable onPress={goBack} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={4}>

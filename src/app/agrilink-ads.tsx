@@ -6,17 +6,16 @@ import { useCallback, useEffect, useState } from 'react';
 import {
     Alert,
     Image,
-    InteractionManager,
     KeyboardAvoidingView,
     Platform,
     RefreshControl,
     ScrollView,
-    StatusBar,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AdminOnly from '../components/AdminOnly';
 import Icon from '../components/Icon';
@@ -83,10 +82,10 @@ function AdsManagerContent() {
   }, [t]);
 
   useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
+    const task = setTimeout(() => {
       void refresh();
-    });
-    return () => task.cancel();
+    }, 0);
+    return () => clearTimeout(task);
   }, [refresh]);
 
   const pickImages = async () => {
@@ -184,7 +183,7 @@ function AdsManagerContent() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.canvas} />
+      <StatusBar style="dark" />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 34 }]}
         keyboardShouldPersistTaps="handled"

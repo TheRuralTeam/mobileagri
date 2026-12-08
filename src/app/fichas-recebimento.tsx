@@ -10,8 +10,8 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  StatusBar,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { Picker } from '@react-native-picker/picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -604,7 +604,7 @@ function FichaRecebimentoScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: T.cream }}>
-      <StatusBar barStyle="dark-content" backgroundColor={T.white} />
+      <StatusBar style="dark" />
 
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>

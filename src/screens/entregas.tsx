@@ -15,7 +15,6 @@ import {
     PressableProps,
     RefreshControl,
     ScrollView,
-    StatusBar,
     StyleSheet,
     Text,
     StyleProp,
@@ -23,6 +22,7 @@ import {
     View,
     ViewStyle,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Icon from '../components/Icon';
@@ -523,7 +523,7 @@ function CargasScreen() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+      <StatusBar style="dark" />
 
 
       {/* Cabeçalho fixo */}

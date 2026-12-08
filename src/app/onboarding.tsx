@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { View, Text, StatusBar, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import Animated, {
   Easing,
@@ -68,7 +69,7 @@ export default function OnboardingScreen() {
 
   return (
     <Animated.View style={[styles.container, screenStyle]}>
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+      <StatusBar style="dark" />
 
       <View style={styles.center}>
         <Animated.View style={[styles.logoMark, logoStyle]}>

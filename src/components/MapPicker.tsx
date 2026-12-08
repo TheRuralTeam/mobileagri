@@ -124,7 +124,7 @@ function buildHtml(lat: number, lng: number, zoom: number) {
 
 export default function MapPicker({ visible, initialCoords, initialQuery, onClose, onConfirm }: Props) {
   const insets = useSafeAreaInsets();
-  const webRef = useRef<WebView>(null);
+  const webRef = useRef<WebView<{}>>(null);
   const readyRef = useRef(false);
   const pendingRef = useRef<Coords | null>(null);
   const reverseReq = useRef(0);
@@ -368,7 +368,7 @@ export default function MapPicker({ visible, initialCoords, initialQuery, onClos
 
         <View style={styles.mapWrap}>
           {html ? (
-            <WebView
+            <WebView<{}>
               ref={webRef}
               originWhitelist={["*"]}
               source={{ html, baseUrl: "https://www.openstreetmap.org" }}

@@ -5,16 +5,15 @@ import * as ImagePicker from 'expo-image-picker';
 import {
   Alert,
   Image,
-  InteractionManager,
   Modal,
   RefreshControl,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -187,10 +186,10 @@ export default function GreenPointsScreen() {
   }, [t]);
 
   useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
+    const task = setTimeout(() => {
       void refresh();
-    });
-    return () => task.cancel();
+    }, 0);
+    return () => clearTimeout(task);
   }, [refresh]);
 
   const createPoint = async () => {
@@ -494,7 +493,7 @@ export default function GreenPointsScreen() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.canvas} />
+      <StatusBar style="dark" />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 35 }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void refresh(); }} tintColor={COLORS.primary} />}

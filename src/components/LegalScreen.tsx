@@ -3,13 +3,14 @@ import {
   LayoutAnimation,
   Platform,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   UIManager,
   View,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import type { ScrollViewInstance } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Icon from "./Icon";
@@ -44,7 +45,7 @@ export type LegalDoc = {
 export default function LegalScreen({ doc }: { doc: LegalDoc }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const offsets = useRef<Record<number, number>>({});
   const [showIndex, setShowIndex] = useState(false);
 
@@ -59,7 +60,7 @@ export default function LegalScreen({ doc }: { doc: LegalDoc }) {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+      <StatusBar style="dark" />
       <ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}

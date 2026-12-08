@@ -7,11 +7,11 @@ import {
   Pressable,
   SafeAreaView,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 
 import { supabase } from '../lib/supabase';
@@ -798,7 +798,7 @@ export default function SearchPage() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor={T.white} translucent={false} />
+      <StatusBar style="dark" />
 
       <FlatList
         keyboardShouldPersistTaps="handled"

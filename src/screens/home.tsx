@@ -12,12 +12,12 @@ import {
   RefreshControl,
   SafeAreaView,
   ScrollView,
-  StatusBar,
   Text,
   UIManager,
   View,
   useWindowDimensions,
 } from "react-native";
+import { StatusBar } from "expo-status-bar";
 
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -632,7 +632,7 @@ function HomeFeed() {
 
   return (
     <SafeAreaView className="flex-1 bg-canvas">
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.bg} />
+      <StatusBar style="dark" />
 
       <View className="flex-1 bg-canvas">
         {/* HEADER */}
@@ -936,7 +936,7 @@ function HomeFeed() {
                   {t("home.realPosts")}
                 </Text>
               </View>
-            ) : null
+            ) : undefined
           }
         />
 

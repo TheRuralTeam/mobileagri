@@ -1,4 +1,5 @@
 import { Redirect, Stack, usePathname } from 'expo-router';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -22,6 +23,38 @@ import { tokens } from '../theme';
 void SplashScreen.preventAutoHideAsync().catch((error) => {
   console.warn('[SplashScreen] Não foi possível manter o splash visível:', error);
 });
+
+class StartupErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('[StartupErrorBoundary] Falha ao abrir a app:', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <View style={styles.startupError}>
+          <Text style={styles.fontErrorTitle}>A Agrilink encontrou um erro ao abrir.</Text>
+          <Text selectable style={styles.startupErrorDetails}>
+            {this.state.error.message}
+            {'\n\n'}
+            {this.state.error.stack}
+          </Text>
+        </View>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 function RootNavigator() {
   const pathname = usePathname();
@@ -130,11 +163,13 @@ export default function RootLayout() {
   }
 
   return (
-    <RoleProvider>
-      <ProcessingScreenProvider>
-        {languageReady && fontsLoaded ? <RootNavigator /> : <ProcessingScreen />}
-      </ProcessingScreenProvider>
-    </RoleProvider>
+    <StartupErrorBoundary>
+      <RoleProvider>
+        <ProcessingScreenProvider>
+          {languageReady && fontsLoaded ? <RootNavigator /> : <ProcessingScreen />}
+        </ProcessingScreenProvider>
+      </RoleProvider>
+    </StartupErrorBoundary>
   );
 }
 
@@ -158,5 +193,15 @@ const styles = StyleSheet.create({
     color: tokens.colors.textMuted,
     fontSize: tokens.typography.caption.fontSize,
     textAlign: 'center',
+  },
+  startupError: {
+    flex: 1,
+    padding: 24,
+    backgroundColor: tokens.colors.canvas,
+  },
+  startupErrorDetails: {
+    marginTop: 16,
+    color: tokens.colors.textMuted,
+    fontSize: tokens.typography.caption.fontSize,
   },
 });

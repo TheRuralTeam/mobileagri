@@ -4,12 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   RefreshControl,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AdminOnly from '../components/AdminOnly';
 import Icon, { IconName } from '../components/Icon';
@@ -293,7 +293,7 @@ function DashboardContent() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.canvas} />
+      <StatusBar style="dark" />
       <ScrollView
         contentContainerStyle={[
           styles.content,

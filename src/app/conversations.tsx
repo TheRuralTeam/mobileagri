@@ -471,7 +471,7 @@ export default function ConversationsScreen() {
               ))}
               {visibleConversations.length > 0 ? <Text style={styles.sectionLabel}>Conversas</Text> : null}
             </View>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={
           searchingNow ? (
